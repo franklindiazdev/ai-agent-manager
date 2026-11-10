@@ -1,0 +1,21 @@
+socket UNIX: works
+socket INET: works
+socket INET6: works
+socket NETLINK: works
+socket PACKET: EAFNOSUPPORT
+socket VSOCK: EAFNOSUPPORT
+socket VSOCK and more: EAFNOSUPPORT
+socketpair UNIX: works
+socketpair VSOCK: EAFNOSUPPORT
+io_uring_setup: ENOSYS
+io_uring_enter: ENOSYS
+io_uring_register: ENOSYS
+keyctl: ENOSYS
+add_key: ENOSYS
+request_key: ENOSYS
+userfaultfd: ENOSYS
+lease: EINVAL
+lease and more: EINVAL
+delegation: EINVAL
+flags: works
+32 bits: SIGSYS
