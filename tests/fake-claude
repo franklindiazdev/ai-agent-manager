@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Stands in for Claude Code in the tests. It runs inside the sandbox, as
+# /opt/claude, and sees nothing of this repository.
+#
+# It keeps what it was given in /work. Then it runs /work/script, if the test
+# put one there. Otherwise it replays the fixture in /work/fixtures that a word
+# in the message names.
+#
+# Except for `hang` and `crash`, which were written by hand, the fixtures are what
+# Claude Code 2.1.332 wrote when it got its answers from a scripted API on the
+# same computer. Only the ids were replaced. `steps` is the same from 2.1.358, and
+# `search` is a real search with it, without the lines about thinking and limits.
+
+printf '%s\n' "$@" >/work/arguments
+env >/work/environment
+cp /run/manager/*.json /work/
+
+if [[ -f /work/script ]]; then
+    source /work/script
+    exit
+fi
+
+cat >/work/stdin
+read -r -d '' -a words </work/stdin
+
+for word in "${words[@]}"; do
+    fixture=/work/fixtures/$word.jsonl
+    [[ -f $fixture ]] || continue
+    cat "$fixture"
+    case $word in
+    api-error)
+        exit 1
+        ;;
+    wrong-model)
+        echo '[claude-code:unrecognized_model] {"model":"claude-nope-9","query_source":"sdk"}' >&2
+        exit 1
+        ;;
+    no-session)
+        # The real program says it in both places.
+        echo "No conversation found with session ID: ${*: -1}" >&2
+        exit 1
+        ;;
+    hang)
+        while :; do sleep 1; done
+        ;;
+    crash)
+        echo "Warning: something looks wrong" >&2
+        echo "Error: refused with token $CLAUDE_CODE_OAUTH_TOKEN" >&2
+        echo >&2
+        exit 1
+        ;;
+    esac
+    exit 0
+done
+echo "the message names no fixture" >&2
+exit 2
