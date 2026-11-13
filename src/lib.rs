@@ -4,6 +4,7 @@ pub mod claude;
 pub mod config;
 pub mod db;
 pub mod events;
+pub mod notes;
 pub mod run_folder;
 pub mod sandbox;
 pub mod section;
