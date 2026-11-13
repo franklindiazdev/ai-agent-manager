@@ -6,5 +6,6 @@ pub mod db;
 pub mod events;
 pub mod run_folder;
 pub mod sandbox;
+pub mod section;
 mod words;
 mod zone;
