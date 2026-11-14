@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod auth;
+pub mod chat;
 pub mod claude;
 pub mod config;
 pub mod db;
