@@ -9,5 +9,6 @@ pub mod notes;
 pub mod run_folder;
 pub mod sandbox;
 pub mod section;
+pub mod tools;
 mod words;
 mod zone;
