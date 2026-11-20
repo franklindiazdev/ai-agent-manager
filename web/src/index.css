@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-*: initial;
+  --color-page: #f5f6f4;
+  --color-panel: #ffffff;
+  --color-ink: #1b211f;
+  --color-muted: #55605b;
+  --color-line: #d8ddd9;
+  --color-control: #7c8782;
+  --color-accent: #0b6652;
+  --color-accent-strong: #084d3e;
+  --color-accent-soft: #e2efea;
+  --color-on-accent: #ffffff;
+  --color-problem: #a32a1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-page: #131715;
+    --color-panel: #1b201e;
+    --color-ink: #e5eae7;
+    --color-muted: #a2ada8;
+    --color-line: #333b37;
+    --color-control: #78847e;
+    --color-accent: #6cc7af;
+    --color-accent-strong: #8fd8c4;
+    --color-accent-soft: #1f322c;
+    --color-on-accent: #0b1a15;
+    --color-problem: #f2998c;
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-page text-ink;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+
+  summary,
+  button:not(:disabled):not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* Text from an agent. Tables and code scroll inside themselves. */
+  .formatted {
+    @apply wrap-anywhere;
+
+    > * + * {
+      @apply mt-3;
+    }
+
+    :is(h3, h4, h5, h6) {
+      @apply font-semibold;
+    }
+
+    h3 {
+      @apply text-xl;
+    }
+
+    h4 {
+      @apply text-lg;
+    }
+
+    > * + :is(h3, h4, h5, h6) {
+      @apply mt-6;
+    }
+
+    ul {
+      @apply list-disc pl-6;
+    }
+
+    ol {
+      @apply list-decimal pl-6;
+    }
+
+    li > * + *,
+    blockquote > * + * {
+      @apply mt-2;
+    }
+
+    li:has(> input) {
+      @apply -ml-5 list-none;
+    }
+
+    a {
+      @apply text-accent underline underline-offset-2 hover:text-accent-strong;
+    }
+
+    a,
+    pre {
+      /* Behind neither the tabs nor the composer when it gets the focus. */
+      @apply scroll-mt-[calc(4rem+var(--notice,0rem))] scroll-mb-48;
+    }
+
+    blockquote {
+      @apply border-l-4 border-line pl-4 text-muted;
+    }
+
+    /* Deeper than this, a phone has no room left for the text. */
+    :is(ul, ol, blockquote) :is(ul, ol, blockquote) :is(ul, ol, blockquote)
+      :is(ul, ol, blockquote) :is(ul, ol, blockquote) :is(ul, ol, blockquote) {
+      @apply list-inside border-l-0 pl-0;
+    }
+
+    hr {
+      @apply border-line;
+    }
+
+    code {
+      @apply rounded-sm bg-accent-soft px-1 text-[0.9em];
+    }
+
+    pre {
+      @apply overflow-x-auto rounded-md border border-line bg-panel p-3 text-sm;
+    }
+
+    pre code {
+      @apply bg-transparent p-0 wrap-normal;
+    }
+
+    /* As wide as the text needs, up to a limit, instead of a word on each line. */
+    table {
+      @apply w-max;
+    }
+
+    :is(th, td) {
+      @apply max-w-80 border border-line px-3 py-1.5 text-left align-top wrap-break-word;
+    }
+
+    th {
+      @apply bg-accent-soft font-semibold;
+    }
+  }
+}
