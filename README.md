@@ -78,6 +78,62 @@ Press Ctrl+C to stop it.
 
 Open <http://127.0.0.1:7420> and log in.
 
+## The role of an agent
+
+The role is a Claude Code agent file, `~/.claude/agents/<name>.md`. You can use the same agent in a terminal:
+
+```sh
+claude --agent <name>
+```
+
+There it has your own Claude Code permissions and no sandbox. It doesn't have its notes, its files or General. What you allow or forbid in the app doesn't apply.
+
+The file also has the model and the effort if you chose them. The effort can be `low`, `medium`, `high`, `xhigh` or `max`. With any other value the agent uses the default of its model.
+
+- Claude Code uses the current Opus instead of Opus 4 and 4.1 (tested with 2.1.358).
+- `claude --agent` ignores the effort in the file (tested with `-p` and 2.1.332). Add `--effort <level>`.
+
+You can import agent files that you already have. If a file was changed outside the app, you see the difference before anything is replaced.
+
+## Notes
+
+An agent sees its own notes and those in [General](#general). It doesn't see notes of other agents.
+
+The text of a note never changes. You can mark it or delete it:
+
+| | When | What the agent sees |
+|---|---|---|
+| Outdated | It was true but something changed | The note, that it's outdated and since when |
+| Wrong | It was never true | The note and that it's wrong |
+| Deleted | You don't want it to exist | Nothing in a new conversation |
+
+When you mark a note as outdated, you can write how it is now. That becomes a new note.
+
+Agents can mark their own notes as outdated. In General they can only mark what they wrote there and only while they [may add to it](#general). Only you can mark a note as wrong, remove a mark or delete a note.
+
+You can't undo a delete. The text can still be in:
+
+- The daily copies, for a week or longer.
+- The copies from before an [update](#update), like `backups/before-005.db`. They stay until you delete them.
+- Your own backups and the folders with `replaced-` in their name from a [restore](#data-and-backups). They stay until you delete them.
+- Conversations in which an agent read the note or that mention it. Agents read their notes at the start, so this is usual. [Delete the conversation](#conversations) too.
+
+## Conversations
+
+A conversation is named after its first message until you give it a title. The agent doesn't see the title.
+
+Deleting a conversation removes its messages, its commands and what Claude Code kept of it. Wait for a running reply or stop it first. For an archived agent, restore the agent first.
+
+You can't undo it. The text can still be in:
+
+- Notes and files that the agent made from it, also in General.
+- Files that its commands wrote in the agent's folders and home.
+- The daily copies, for a week or longer.
+- The copies from before an [update](#update), like `backups/before-005.db`. They stay until you delete them.
+- Your own backups and the folders with `replaced-` in their name from a [restore](#data-and-backups).
+- `agents/` in the data folder, if you restored a copy from `backups/` that is older than the conversation.
+- `agents/` too, if Claude lost the context of the conversation before the update that added titles.
+
 ## Settings
 
 Settings are environment variables. `init`, `serve` and `install-service` must see the same ones.
