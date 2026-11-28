@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth;
 pub mod chat;
 pub mod claude;
+pub mod commands;
 pub mod config;
 pub mod db;
 pub mod events;
