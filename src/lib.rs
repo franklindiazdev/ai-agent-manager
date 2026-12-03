@@ -9,6 +9,7 @@ pub mod config;
 pub mod db;
 pub mod events;
 pub mod notes;
+pub mod pages;
 pub mod run_folder;
 pub mod sandbox;
 pub mod section;
