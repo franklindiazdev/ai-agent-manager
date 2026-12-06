@@ -8,6 +8,7 @@ pub mod commands;
 pub mod config;
 pub mod db;
 pub mod events;
+pub mod files;
 pub mod notes;
 pub mod pages;
 pub mod run_folder;
