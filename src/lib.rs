@@ -7,6 +7,7 @@ pub mod claude;
 pub mod commands;
 pub mod config;
 pub mod db;
+pub mod documents;
 pub mod events;
 pub mod files;
 pub mod notes;
