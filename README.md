@@ -234,6 +234,114 @@ You can't undo a delete. The text can still be in:
 - Your own backups and the folders with `replaced-` in their name from a [restore](#data-and-backups). They stay until you delete them.
 - Conversations in which an agent read the note or that mention it. Agents read their notes at the start, so this is usual. [Delete the conversation](#conversations) too.
 
+## Files
+
+You and an agent hand each other files here, like a price list, a logo or a report. Open the agent, go to "Files" and press "Upload" or drop files on the page. Files for all agents belong in [General](#general).
+
+These are copies inside the app. The [folders](#allow-it) of an agent with Commands are real folders on your computer.
+
+Before you upload something:
+
+- What agents read is sent to Claude and stays in the conversation. At the start an agent only gets a list with the names, sizes, types, dates and who saved each file. It opens a file when it needs it.
+- An agent can change and delete the files in its section, even yours. There is no bin, so don't keep your only copy here. To get a file back you need a complete backup: [restore it](#restore-a-complete-backup), download the file and go back to the present state before you write to an agent.
+- An agent with Internet can send out what it can read. With Commands, that includes files of any type.
+- The app finds only some keys and passwords. Mark them as [secret](#secret-files) yourself.
+
+If a name is taken, the page asks whether to replace the file, keep both or skip it. Upper and lower case count as the same. To change the files of an archived agent, restore the agent first.
+
+Deleting or replacing a file can't be undone. The content can still be in:
+
+- Conversations in which an agent read or saved it. [Delete them](#conversations) too.
+- Notes that an agent made from it.
+- The folders and the home of an agent whose commands copied it.
+- Your own backups and the folders `agent-manager-replaced-…` from a [restore](#data-and-backups).
+- The daily copies, the copies from before an [update](#update) and the `replaced-…` folders. They don't have the file but can have text that quotes it.
+
+### Which files agents can read
+
+You can upload any type of file. The app checks the content and ignores the name. If agents can't read a file, the page says why.
+
+| File | What an agent gets |
+|---|---|
+| Texts, like Markdown, CSV, HTML and scripts | The text |
+| PNG, JPEG, GIF and WebP | The picture, up to 10 MB |
+| PDF | The text. Needs `pdftotext` |
+| Word (`.docx`), Excel (`.xlsx` and `.xls`), PowerPoint (`.pptx`) and EPUB | The text. Needs MarkItDown |
+| Everything else, like archives, sound and old Word files (`.doc`) | Name, size and type |
+
+The text of a document can be incomplete and doesn't include what is only in a picture. For exact numbers from a large table, use CSV.
+
+Without Commands, an agent can only save texts. With Commands, it can work with any file and save what it makes. Commands find the files in `/run/files/own` and `/run/files/general`.
+
+### Read PDF and Office files
+
+Two optional programs turn these files into text. They run in a closed space without internet and see only that one file.
+
+For PDF on Debian and Ubuntu (on other systems, install `poppler-utils` or `poppler`):
+
+```sh
+sudo apt install poppler-utils
+```
+
+For Word, Excel, PowerPoint and EPUB (300 to 400 MB):
+
+```sh
+/usr/bin/python3 -m venv ~/.local/share/markitdown && ~/.local/share/markitdown/bin/pip install 'markitdown[docx,pptx,xlsx,xls]==0.1.10'
+```
+
+If Python says that `ensurepip` is not available, install the package it names and try again. Then reload the page. You don't need to restart the app or upload the files again.
+
+A new Python version can break MarkItDown. The page tells you. Remove it with `rm -r ~/.local/share/markitdown` and install it again.
+
+### Secret files
+
+Use this for keys, passwords and anything else that agents shouldn't see. Tick "Secret: agents only see its name" before you upload or press "Mark as secret" next to a file. No agent in this app can read it and no command gets it. You can still download it.
+
+Don't wait for the app to find secrets. Agents can read a file until it's marked. The app only marks these by itself:
+
+- private keys as text: OpenSSH, PEM, PGP, PuTTY, WireGuard and age
+- certificates with their key (`.p12` and `.pfx`)
+- KeePass databases
+- files called `.env` or `.env.…`
+- texts with some known tokens, like those of GitHub, Slack or AWS
+
+It doesn't find passwords or other keys, like one in a `.der` file. It doesn't look inside documents or archives. If it marked a file by mistake, press "Let agents read it".
+
+- Marking a file later takes nothing back. What agents read stays in their conversations, notes and copies. If it was a key, make a new one and block the old one.
+- For now the app only stores secret files. No agent can use the key in one.
+- A file that replaces a secret file is secret too. So is one that you add with "Keep both".
+- An agent can't replace a secret file but can delete one in its own section. A new file with that name isn't secret.
+- Secret files aren't encrypted. Anyone with your account or a complete backup can read them. So can programs you run, like Claude Code in a terminal.
+
+### Limits for files
+
+| | |
+|---|---|
+| A file | 20 MB |
+| A name | 100 characters and 255 bytes. Emoji and accents use more bytes |
+| A text that an agent writes in one go | 1 MB |
+| Files saved by an agent | 200 in its own section and 200 in General. Yours don't count |
+| What an agent reads at a time | 30,000 characters. Longer texts come in parts |
+| Turning a document into text | 2 minutes. 2 GB of memory or a quarter of the computer's if that's less. The first 5,000,000 characters. One document at a time. If it takes too long, the app waits an hour before it tries again |
+| Space on the disk | Agents can't save if less than about 2 GB would stay free. You can |
+
+## General
+
+General has notes and files that every agent can read, like facts about your company or a style guide. It's below the agents in the side bar. Don't put things there that only some agents should know.
+
+Agents look at their own notes and files and at General at the start of each conversation. This counts toward your limits. If you add something later, tell the agent to look again.
+
+At first only you can add something. To let an agent do it, turn on "May add to General" in its settings and save. Then it can:
+
+- add notes and mark its own as outdated
+- add files and replace those that it saved last
+
+It can't delete anything there or change what you or other agents added. If you replace a file of an agent, the file becomes yours.
+
+Every agent reads what this one writes. If a page or a file tricks it, it can trick the others too, even those with Internet or Commands. What it knows can get out through them. Turn this on only for agents that need it and check General from time to time. It shows who wrote each note and saved each file.
+
+When you turn it off and save, it stops at once. What the agent already wrote stays. Delete it if you don't trust it.
+
 ## Conversations
 
 A conversation is named after its first message until you give it a title. The agent doesn't see the title.
