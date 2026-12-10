@@ -78,6 +78,53 @@ Press Ctrl+C to stop it.
 
 Open <http://127.0.0.1:7420> and log in.
 
+### Update
+
+Run this in the folder with the new code:
+
+```sh
+npm --prefix web ci &&
+npm --prefix web run build &&
+cargo build --release &&
+systemctl --user stop agent-manager &&
+cp ~/.local/bin/agent-manager ~/.local/bin/agent-manager.old &&
+install -Dm755 target/release/agent-manager ~/.local/bin/agent-manager &&
+systemctl --user start agent-manager
+```
+
+If your program has another name, change it in the block. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/agent-manager serve`.
+
+The block stops at the first error. Fix it and run only the lines from that step on. Running the whole block again would overwrite `agent-manager.old` with the new program.
+
+Reload any page that was open during the update.
+
+Some updates change the database. The app copies it to `backups/` first:
+
+| Copy | Made before the update that added |
+|---|---|
+| `before-002.db` | Marks for notes |
+| `before-003.db` | Titles for conversations |
+| `before-004.db` | Commands and internet. Both are off until you allow them |
+| `before-005.db` | General and files. Every agent can read General. None can add to it until you allow it |
+
+If one update makes several of these changes, you only get the copy with the lowest number. If the copy fails, the app changes nothing and doesn't start. If you restore an older database and it's upgraded again, the copy with the same name is overwritten.
+
+### Go back to the older version
+
+An older program can't use the new database, so you restore the copy from before the update. You lose what was added since then.
+
+1. Before you stop the new version, check what the old one doesn't have. Without files, download the ones you need. Without commands, [remove what your agents installed](#undo-it) to free the space.
+2. Stop the app and put the old program back. If you start it by hand, use Ctrl+C and skip the first line.
+
+   ```sh
+   systemctl --user stop agent-manager &&
+   mv ~/.local/bin/agent-manager.old ~/.local/bin/agent-manager
+   ```
+
+3. [Restore the copy](#restore-a-copy-from-backups), for example `before-005.db`. This also starts the old program.
+
+If the old version has no files, their contents stay in the data folder, even the secret ones. You can only see them again if you update and [take back the newer database](#take-back-the-database-from-before-a-restore). To delete them, run `rm -r ~/.local/share/agent-manager/files`.
+
 ## The role of an agent
 
 The role is a Claude Code agent file, `~/.claude/agents/<name>.md`. You can use the same agent in a terminal:
@@ -379,3 +426,121 @@ The app also needs `HOME`. Login sessions and services of your account have it.
 Agents use the time zone of this computer. To change it, set `TZ`, for example to `Europe/Madrid`. For the service, add `Environment=TZ=Europe/Madrid` to its file. Without a valid zone, agents get UTC.
 
 The app only listens on this computer. To reach it from another one, use a reverse proxy with HTTPS. It must keep the `Host` header and set `X-Forwarded-Proto`. Add its host name to `AGENT_MANAGER_ALLOWED_HOSTS`. Agents can't reach that name or other sites at the same address.
+
+## Data and backups
+
+Only your user account can read the data folder.
+
+| Path | Content |
+|---|---|
+| `manager.db`, `manager.db-wal`, `manager.db-shm` | The database: agents, conversations, notes, the list of files and the password as a hash |
+| `claude-token` | The token or API key |
+| `agents/` | Claude Code's files for each agent. `home/` has what its commands installed |
+| `files/` | The contents of all files, even secret ones. The names are internal, so download files in the app |
+| `backups/` | Daily copies of the database and a `before-….db` for each [update](#update) that changed it |
+| `manager.lock` | Empty. It stops a second app from using the same data |
+
+Sockets are in `$XDG_RUNTIME_DIR/agent-manager`. Without that variable, they are in `run/` in the data folder.
+
+The app copies the database once a day (UTC) and keeps the last seven copies. Each one has the state from before that day's work. They're on the same disk. They don't have the contents of files, the token, the agent files, `agents/` or the folders of your agents. After you restore one, conversations go on but Claude may have lost their earlier context.
+
+Don't copy `manager.db` alone. The newest changes are often only in `manager.db-wal`.
+
+The commands below use the default folders and the service. Copy each block as a whole. If a step fails, the app stays stopped and your data is still in its place or in the new `replaced` folder. You can run the block again. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/agent-manager serve`.
+
+Before you restore anything:
+
+- Download the files that you added or replaced after the backup. They won't be in the app.
+- Write down which files are marked as secret. Newer marks are lost and agents can read those files.
+
+### Make a complete backup
+
+This copies the data folder and your agent files to a new folder in your home folder. It contains the token and your secret files, so keep it private. To use another disk, change the first line.
+
+```sh
+to=~/agent-manager-backup-$(date +%F-%H%M%S) &&
+systemctl --user stop agent-manager &&
+mkdir -p ~/.claude/agents &&
+mkdir -m 700 "$to-unfinished" &&
+cp -a ~/.local/share/agent-manager/. "$to-unfinished/data" &&
+cp -a ~/.claude/agents/. "$to-unfinished/agents" &&
+mv -T "$to-unfinished" "$to" &&
+systemctl --user start agent-manager
+```
+
+It includes what your agents installed, about 5 GB each at most. It doesn't include their working folders, like `~/Agents`. Copy those yourself. [MarkItDown](#read-pdf-and-office-files) isn't included either.
+
+A folder with `-unfinished` in its name is a failed backup with the same private data. Delete it with `chmod -R u+rwX` and then `rm -r`.
+
+If `cp` says `Permission denied`, run `chmod -R u+rwX ~/.local/share/agent-manager` and then the block again.
+
+### Restore a complete backup
+
+Put the folder of the backup in the first line. On a new computer, install the app first.
+
+```sh
+from=~/agent-manager-backup-2026-12-24-180000 &&
+old=~/.local/share/agent-manager-replaced-$(date +%F-%H%M%S) &&
+systemctl --user stop agent-manager &&
+mkdir -p ~/.local/share/agent-manager ~/.claude/agents &&
+mkdir -m 700 "$old" &&
+cp -a ~/.claude/agents/. "$old/agents" &&
+cp -a "$from/data/." "$old/new" &&
+cp -a --remove-destination "$from/agents/." ~/.claude/agents &&
+mv -T ~/.local/share/agent-manager "$old/data" &&
+mv -T "$old/new" ~/.local/share/agent-manager &&
+systemctl --user start agent-manager
+```
+
+The previous state is now in `~/.local/share/agent-manager-replaced-…`. To go back to it, run the same commands with that folder in the first line. Agent files that aren't in the backup stay in `~/.claude/agents`.
+
+If you also copied the folders of your agents back, press ["Check folders again"](#git-repositories) for each agent with Commands. If its working folder is missing, that makes an empty one.
+
+### Restore a copy from `backups/`
+
+Put the name of the copy in the first line.
+
+```sh
+copy=manager-2026-12-24.db &&
+old=replaced-$(date +%F-%H%M%S) &&
+systemctl --user stop agent-manager &&
+cd ~/.local/share/agent-manager &&
+cp -p "backups/$copy" restored.db &&
+mkdir "$old" &&
+find . -maxdepth 1 -name 'manager.db*' -exec cp -p -t "$old" {} + &&
+rm -f manager.db manager.db-wal manager.db-shm &&
+mv restored.db manager.db &&
+systemctl --user start agent-manager
+```
+
+The previous database is now in `replaced-…` in the data folder. Notes and conversations that you deleted after the copy are back, but Claude has lost the earlier context of those conversations.
+
+Only the list of files goes back, not their contents:
+
+- A file deleted or replaced after the copy is in the list without content. The page says `The content of this file is missing.` Upload it again and choose "Replace" or delete it.
+- A file added or replaced after the copy isn't in the list. Its content stays in `files/` and the log mentions it at each start. Only the database in `replaced-…` knows it, so keep that folder while you may need the file.
+
+### Take back the database from before a restore
+
+This undoes a restore from `backups/`, with the files and their secret marks. Put the name of the folder in the first line. If you went back to an older version of the app, [update](#update) first.
+
+```sh
+from=replaced-2026-12-26-130017 &&
+old=replaced-$(date +%F-%H%M%S) &&
+systemctl --user stop agent-manager &&
+cd ~/.local/share/agent-manager &&
+ls "$from/manager.db" &&
+mkdir "$old" &&
+find . -maxdepth 1 -name 'manager.db*' -exec cp -p -t "$old" {} + &&
+rm -f manager.db manager.db-wal manager.db-shm &&
+cp -p "$from"/manager.db* . &&
+systemctl --user start agent-manager
+```
+
+What you did since the restore is now in the new `replaced-…` folder. Files that you deleted or replaced since then have no content.
+
+### After every restore
+
+1. Mark your secret files again before you write to an agent. Until then, agents can read them.
+2. Check what each agent may use, including "May add to General". It's as it was at the time of the copy.
+3. Import agents that are newer than the copy. Their agent files are still there.
