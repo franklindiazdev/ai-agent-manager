@@ -6,6 +6,22 @@ Each agent has a role, notes and files that it keeps between conversations. What
 
 An agent can also run commands, work in your folders, read web pages, search and use the internet. All of that is off until you [allow it](#what-an-agent-may-use).
 
+## Contents
+
+- [Requirements](#requirements)
+- [Install](#install) and [update](#update)
+- [The role of an agent](#the-role-of-an-agent)
+- [What an agent may use](#what-an-agent-may-use)
+- [Git repositories](#git-repositories)
+- [Notes](#notes), [files](#files) and [General](#general)
+- [Conversations](#conversations)
+- [Settings](#settings)
+- [Data and backups](#data-and-backups)
+- [Remove](#remove)
+- [Safety](#safety)
+- [If something does not work](#if-something-does-not-work)
+- [Tests](#tests)
+
 ## Requirements
 
 - Linux 5.11 or later on x86_64 or aarch64. Commands, pages and documents need 5.14. Tested on Ubuntu with Linux 7.0 on x86_64.
@@ -544,3 +560,90 @@ What you did since the restore is now in the new `replaced-…` folder. Files th
 1. Mark your secret files again before you write to an agent. Until then, agents can read them.
 2. Check what each agent may use, including "May add to General". It's as it was at the time of the copy.
 3. Import agents that are newer than the copy. Their agent files are still there.
+
+## Remove
+
+```sh
+systemctl --user disable --now agent-manager
+rm ~/.config/systemd/user/agent-manager.service
+systemctl --user daemon-reload
+rm ~/.local/bin/agent-manager
+chmod -R u+rwX ~/.local/share/agent-manager
+rm -r ~/.local/share/agent-manager
+rm -rf "${XDG_RUNTIME_DIR:?}/agent-manager"
+```
+
+This deletes all conversations, notes, files, daily copies, the token and what your agents installed. Download the files you need first.
+
+These stay until you delete them:
+
+- Complete backups, `-unfinished` folders and the `agent-manager-replaced-…` folders in `~/.local/share`. They contain the token and your files.
+- The working folders, like those in `~/Agents`.
+- The agent files in `~/.claude/agents`.
+- MarkItDown. Remove it with `rm -r ~/.local/share/markitdown`.
+
+If only this app needed it, run `loginctl disable-linger`. The token stays valid until it expires or you revoke it.
+
+## Safety
+
+- Claude Code writes each reply in a sandbox. It sees the programs in `/usr` and its own files for that agent. It doesn't see your files, the other agents or the database. It can only connect to `api.anthropic.com`.
+- Each command and each page runs in a second sandbox without the token. Its only way out is a part of the app that checks every address. [What stays closed](#what-stays-closed) lists what this doesn't cover.
+- If a copy of the token is in a folder or a file of an agent, the app shows `[hidden]` instead. This doesn't protect the token. A command can still send it away or print it in pieces.
+- The log shows refused addresses as `a sandbox was refused a connection to …`, up to 20 for each reply, command or page. It doesn't show those of pages in the browser. A page refused before it starts is only in the chat.
+- Browsers share cookies between ports. Another web program on `127.0.0.1` or `localhost` can get the login cookie of this app. Open programs you don't trust in another browser profile.
+
+## If something does not work
+
+| Message | What to do |
+|---|---|
+| `not set up yet` | Run `agent-manager init` with the same settings |
+| `Bubblewrap is required and could not start` | Install Bubblewrap with your package manager. The app only looks in system folders like `/usr/bin`. If it's there, the rest of the message says what the system blocks |
+| `There is no Claude token yet` | Run `agent-manager init` and enter one |
+| `Failed to authenticate` | The token is wrong or expired. Get a new one and run `agent-manager init` |
+| `cannot listen on port` | Another program uses the port. Set `AGENT_MANAGER_PORT` |
+| `HOME is not set` | Start the app from a login session or as a service of your account |
+| `Commands do not work on this computer`, `Pages cannot be read on this computer`, `Documents cannot be read on this computer` | The rest of the message says why, for example that the systemd user services aren't running. The app tries again about every minute, so you don't need to restart it |
+| `… does not exist`, about a folder of an agent | Working folder: press "Check folders again" in Settings to make an empty one or choose another. Other folders: put the folder back or remove it in Settings |
+| `A Git repository was moved or replaced` | See [Git repositories](#git-repositories). If you don't know who did it, check the repository before you use Git there |
+| `Read-only file system` | The agent can only read that folder, system file or protected `.git`. See [Git repositories](#git-repositories) |
+| `PDF files need pdftotext, which is not installed`, `… files need MarkItDown, which is not installed` | [Install it](#read-pdf-and-office-files) |
+| `MarkItDown in … cannot be used, because …` | The rest of the message says why. Remove that folder and [install it](#read-pdf-and-office-files) again |
+| `Agents cannot read this document, because it has no text` | It's probably a scan. Upload its pages as pictures. `pdftoppm -png scan.pdf page` makes one of each page |
+| `This PDF has a password`, `This document cannot be read. It may be damaged` | Open it in its program, save it again without the password and upload that |
+| `Turning this document into text took more than …` | Upload smaller parts. For a large table, use CSV. After 2 minutes, the app waits an hour before it tries again |
+| `This looks like a key, so agents cannot read it` | See [Secret files](#secret-files) |
+| `The content of this file is missing` | You [restored an older copy](#restore-a-copy-from-backups). Upload the file again and choose "Replace" or delete it |
+| `… files that the database does not know` | You [restored an older copy](#restore-a-copy-from-backups). These are contents of newer files. Only the [database from before](#take-back-the-database-from-before-a-restore) can show them |
+| `This page has almost no text, also in the browser` | With "Only these sites", the scripts of the page may be on a site that isn't in your list |
+| `less than 2 GB of free space`, `hardly any free space left` | Free space on the disks with the data folder and the agent's folders |
+| `is over its limit of 5 GB` | Let the agent delete something in its home or [remove what it installed](#undo-it) |
+| `already running with the data folder` | The app already runs as a service or in another terminal. Use that one or stop it |
+| `belongs to a newer version of Agent Manager` | A newer version changed the database. Install that version again. Nothing was changed |
+| `cannot copy the database before changing it`, `cannot change the database for this version` | The update changed nothing. The rest of the message says why, for example a full disk. Fix it and start the app again |
+| `This agent cannot be read` | The rest of the message says why. Fix the file at that path or archive the agent |
+| `the socket path … is too long` | Use a shorter data folder or `XDG_RUNTIME_DIR` |
+
+## Tests
+
+These need Bubblewrap, the systemd user services, Git and Python 3. Some need Chrome. They don't use the token or the internet. Without `pdftotext`, the PDF tests check nothing.
+
+```sh
+cargo test
+npm --prefix web test -- --run
+```
+
+These are off by default:
+
+```sh
+# opens pages of a local server in Chrome, about a minute
+cargo test --test pages_browser -- --ignored
+
+# needs the internet
+cargo test --test real_net -- --ignored --nocapture --test-threads=1
+
+# needs MarkItDown
+MARKITDOWN_VENV=~/.local/share/markitdown cargo test --test documents -- --ignored
+
+# talks to the real Claude with your token, which counts toward your limits
+cargo test --test real_claude -- --ignored --test-threads=1
+```
