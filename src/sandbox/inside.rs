@@ -167,7 +167,7 @@ pub fn connect(host: &str, port: &str) -> anyhow::Result<net::UnixStream> {
     let reason = reason.trim_end();
     bail!(
         "{}",
-        reason.strip_prefix("Agent Manager: ").unwrap_or(reason)
+        reason.strip_prefix("AI Agent Manager: ").unwrap_or(reason)
     )
 }
 

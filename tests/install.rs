@@ -7,10 +7,10 @@ use std::time::SystemTime;
 
 use tempfile::TempDir;
 
-const UNIT: &str = ".config/systemd/user/agent-manager.service";
+const UNIT: &str = ".config/systemd/user/ai-agent-manager.service";
 const COMMANDS: [&str; 3] = [
     "\n  systemctl --user daemon-reload\n",
-    "\n  systemctl --user enable --now agent-manager\n",
+    "\n  systemctl --user enable --now ai-agent-manager\n",
     "\n  loginctl enable-linger\n",
 ];
 
@@ -51,14 +51,14 @@ impl Computer {
 
     /// This program in a folder with this name.
     fn copy_program(&self, folder: &str) -> PathBuf {
-        let program = self.path(folder).join("agent-manager");
+        let program = self.path(folder).join("ai-agent-manager");
         fs::create_dir(self.path(folder)).unwrap();
-        fs::copy(env!("CARGO_BIN_EXE_agent-manager"), &program).unwrap();
+        fs::copy(env!("CARGO_BIN_EXE_ai-agent-manager"), &program).unwrap();
         program
     }
 
     fn install(&self, settings: &[(&str, &str)]) -> Output {
-        self.install_with(env!("CARGO_BIN_EXE_agent-manager").as_ref(), settings)
+        self.install_with(env!("CARGO_BIN_EXE_ai-agent-manager").as_ref(), settings)
     }
 
     fn install_with(&self, program: &Path, settings: &[(&str, &str)]) -> Output {
@@ -114,11 +114,11 @@ fn install_service_writes_unit_and_changes_nothing_else() {
 
     let output = computer.install(&[]);
 
-    let program = env!("CARGO_BIN_EXE_agent-manager");
+    let program = env!("CARGO_BIN_EXE_ai-agent-manager");
     let unit = format!(
         "\
 [Unit]
-Description=Agent Manager
+Description=AI Agent Manager
 
 [Service]
 ExecStart=\"{program}\" serve
@@ -230,7 +230,7 @@ fn only_a_build_for_tests_is_told_so() {
     assert!(!shown.contains(note), "{shown}");
     let unit = fs::read_to_string(computer.unit()).unwrap();
     let start = format!(
-        r#"ExecStart="{}/100%% $HOME/agent-manager" serve"#,
+        r#"ExecStart="{}/100%% $HOME/ai-agent-manager" serve"#,
         computer.tmp.path().display()
     );
     assert!(unit.lines().any(|line| line == start), "{unit}");

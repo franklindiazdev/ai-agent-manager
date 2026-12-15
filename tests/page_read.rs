@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use agent_manager::access::{self, Internet};
-use agent_manager::chat::Chats;
-use agent_manager::commands::{self, NoCommands, browser};
-use agent_manager::sandbox::Gate;
-use agent_manager::tools::{Outside, SessionContext, open_channel, open_channel_with};
+use ai_agent_manager::access::{self, Internet};
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::commands::{self, NoCommands, browser};
+use ai_agent_manager::sandbox::Gate;
+use ai_agent_manager::tools::{Outside, SessionContext, open_channel, open_channel_with};
 use rmcp::RoleClient;
 use rmcp::model::CallToolRequestParams;
 use rmcp::service::RequestHandle;
@@ -411,7 +411,7 @@ impl Chat {
         SessionContext {
             agent_id: self.agent_id.clone(),
             message_id: Some(caller.reply.clone()),
-            secret: agent_manager::sandbox::Secret::parse(TOKEN).unwrap(),
+            secret: ai_agent_manager::sandbox::Secret::parse(TOKEN).unwrap(),
             stop: Default::default(),
         }
     }

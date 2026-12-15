@@ -7,10 +7,10 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use agent_manager::access;
-use agent_manager::events::Event;
-use agent_manager::files::{self, FileError, NewFile, StoredFile};
-use agent_manager::section::{Section, Writer};
+use ai_agent_manager::access;
+use ai_agent_manager::events::Event;
+use ai_agent_manager::files::{self, FileError, NewFile, StoredFile};
+use ai_agent_manager::section::{Section, Writer};
 use reqwest::header::{
     CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_TYPE, COOKIE, HOST, ORIGIN, X_CONTENT_TYPE_OPTIONS,
 };
@@ -1081,7 +1081,7 @@ async fn the_program_cleans_up_before_it_serves() {
     fs::write(data.join("files").join(format!("{id}.part")), "blue").unwrap();
     fs::write(data.join("files/never.part"), "red").unwrap();
 
-    let mut program = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+    let mut program = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
         .arg("serve")
         .env_clear()
         .env("HOME", tmp.path())

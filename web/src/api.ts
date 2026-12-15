@@ -44,7 +44,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     throw new ApiError(
       0,
       'no_answer',
-      'The server does not answer. Check that agent-manager is running.',
+      'The server does not answer. Check that ai-agent-manager is running.',
     )
   }
 

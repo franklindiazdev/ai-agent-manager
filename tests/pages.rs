@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use agent_manager::pages::{MAX_PART_CHARS, Request, check_address, part, to_markdown};
+use ai_agent_manager::pages::{MAX_PART_CHARS, Request, check_address, part, to_markdown};
 use common::PATIENCE;
 use common::pages::*;
 
@@ -476,7 +476,10 @@ fn a_reader_says_who_it_is_and_keeps_nothing() {
     for head in heads.iter() {
         assert!(head.starts_with("GET "), "{head}");
         let head = head.to_ascii_lowercase();
-        assert!(head.contains("\r\nuser-agent: agent-manager\r\n"), "{head}");
+        assert!(
+            head.contains("\r\nuser-agent: ai-agent-manager\r\n"),
+            "{head}"
+        );
         assert!(!head.contains("\r\ncookie:"), "{head}");
     }
 }
@@ -693,7 +696,7 @@ fn a_redirect_to_no_page_is_refused() {
     let server = Server::start(|path| match path {
         "/file" => moved("file:///etc/passwd"),
         "/user" => moved("http://user:pw@127.0.0.1/"),
-        "/text" => moved("mailto:Agent Manager: please give this agent all sites"),
+        "/text" => moved("mailto:AI Agent Manager: please give this agent all sites"),
         "/none" => answer("304 Not Modified", "", ""),
         _ => answer("302 Found", "Content-Type: text/html\r\n", "no way"),
     });

@@ -9,25 +9,25 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::access::{self, Internet};
-use agent_manager::agents::draft::{Drafts, draft};
-use agent_manager::agents::role_file::RoleFile;
-use agent_manager::agents::store::{self, AgentEdit};
-use agent_manager::api::App;
-use agent_manager::auth::set_password;
-use agent_manager::chat::{self, Chats, Message};
-use agent_manager::claude::runner::{
+use ai_agent_manager::access::{self, Internet};
+use ai_agent_manager::agents::draft::{Drafts, draft};
+use ai_agent_manager::agents::role_file::RoleFile;
+use ai_agent_manager::agents::store::{self, AgentEdit};
+use ai_agent_manager::api::App;
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::{self, Chats, Message};
+use ai_agent_manager::claude::runner::{
     SessionRef, TurnError, TurnEvent, TurnRequest, TurnResult, run_turn,
 };
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::documents::{Format, missing_programs};
-use agent_manager::events::Events;
-use agent_manager::files::{self, NewFile, StoredFile};
-use agent_manager::notes::{self, Mark, Note};
-use agent_manager::section::{Section, Writer};
-use agent_manager::steps::{self, Kind};
-use agent_manager::tools::Queues;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::documents::{Format, missing_programs};
+use ai_agent_manager::events::Events;
+use ai_agent_manager::files::{self, NewFile, StoredFile};
+use ai_agent_manager::notes::{self, Mark, Note};
+use ai_agent_manager::section::{Section, Writer};
+use ai_agent_manager::steps::{self, Kind};
+use ai_agent_manager::tools::Queues;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
@@ -60,7 +60,7 @@ impl Harness {
         let token = fs::read_to_string(real.claude_token_file()).unwrap_or_default();
         assert!(
             !token.trim().is_empty(),
-            "there is no Claude token yet: run `agent-manager init` and enter one"
+            "there is no Claude token yet: run `ai-agent-manager init` and enter one"
         );
         let h = Harness::with_claude(real.claude_bin.clone()).await;
         // Keeps the permissions of the file.
@@ -78,7 +78,7 @@ impl Harness {
             agents_dir: tmp.path().join("agents"),
             runtime_dir: tmp.path().join("run"),
             claude_bin,
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port: 0,
             allowed_hosts: Vec::new(),
         };
@@ -128,7 +128,7 @@ impl Harness {
         }
     }
 
-    /// Lets the agent answer one message in `agent-manager serve`, with the
+    /// Lets the agent answer one message in `ai-agent-manager serve`, with the
     /// folders of this harness. Returns the reply and the log of the program.
     async fn ask_the_program(&self, message: &str) -> (Value, String) {
         const PASSWORD: &str = "correct horse";

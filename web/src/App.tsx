@@ -63,7 +63,7 @@ function newClient() {
 function NoPage() {
   return (
     <>
-      <title>Agent manager</title>
+      <title>AI agent manager</title>
       <p>
         There is no such page.{' '}
         <Link to="/" className="text-accent underline">

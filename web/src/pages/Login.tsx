@@ -17,8 +17,8 @@ export function Login() {
   )
   return (
     <main className="mx-auto max-w-sm px-4 pt-[18dvh] pb-12">
-      <title>Log in - Agent manager</title>
-      <h1 className="mb-6 text-2xl font-semibold">Agent manager</h1>
+      <title>Log in - AI agent manager</title>
+      <h1 className="mb-6 text-2xl font-semibold">AI agent manager</h1>
       <form
         className="space-y-4"
         onSubmit={(event) => {

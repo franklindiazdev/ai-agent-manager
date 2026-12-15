@@ -6,16 +6,16 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::agents::role_file::RoleFile;
-use agent_manager::agents::store;
-use agent_manager::api::{App, router};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::claude::runner::{TurnError, run_once};
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::Events;
-use agent_manager::tools::Queues;
+use ai_agent_manager::agents::role_file::RoleFile;
+use ai_agent_manager::agents::store;
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::claude::runner::{TurnError, run_once};
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::Events;
+use ai_agent_manager::tools::Queues;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
@@ -80,7 +80,7 @@ async fn app(dir: &Path, port: u16) -> App {
             agents_dir: dir.join("agents"),
             runtime_dir: dir.join("runtime/agent-manager"),
             claude_bin: dir.join("claude"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port,
             allowed_hosts: Vec::new(),
         }),
@@ -526,7 +526,7 @@ async fn a_turn_that_fails_says_why() {
 
     fs::remove_file(server.app.config.claude_token_file()).unwrap();
     let no_token = "Could not draft this agent: There is no Claude token yet. Run \
-                    `agent-manager init` and enter one.";
+                    `ai-agent-manager init` and enter one.";
     assert_failed(&server.draft(SENTENCE).await, no_token);
 }
 
@@ -748,7 +748,7 @@ impl Drop for Program {
 
 /// Starts the program, which uses the same folders as `app`.
 fn serve(dir: &Path) -> Program {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
         .arg("serve")
         .env("HOME", dir)
         .env("XDG_RUNTIME_DIR", dir.join("runtime"))

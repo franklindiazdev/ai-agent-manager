@@ -52,7 +52,8 @@ for folder, folders, files in os.walk("/"):
             except OSError:
                 pass
 
-names = {"bwrap", "agent-manager", "bash", "python3"}
+# Linux keeps only the first 15 characters of a name.
+names = {"bwrap", "ai-agent-manager"[:15], "bash", "python3"}
 for process in processes:
     with open(f"/proc/{process}/status") as file:
         name = file.readline().split()[1]

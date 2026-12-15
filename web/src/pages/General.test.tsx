@@ -63,7 +63,7 @@ test.each(['/', '/agents/1/notes'])(
 
     await screen.findByRole('heading', { name: 'General', level: 1 })
     expect(window.location.pathname).toBe('/general/notes')
-    expect(document.title).toBe('General - Agent manager')
+    expect(document.title).toBe('General - AI agent manager')
     expect(link.getAttribute('aria-current')).toBe('page')
     const tabs = within(screen.getByRole('navigation', { name: 'General' })).getAllByRole('link')
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Notes', 'Files'])

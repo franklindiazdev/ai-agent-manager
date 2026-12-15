@@ -4,8 +4,8 @@
 use std::fs;
 use std::time::Duration;
 
-use agent_manager::sandbox::Secret;
-use agent_manager::tools::{Channel, SessionContext, open_channel};
+use ai_agent_manager::sandbox::Secret;
+use ai_agent_manager::tools::{Channel, SessionContext, open_channel};
 use rmcp::model::{
     CallToolRequest, CallToolRequestParams, CallToolResult, ClientRequest, ServerResult,
 };

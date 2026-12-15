@@ -1,5 +1,5 @@
 {
-  "name": "agent-manager-web",
+  "name": "ai-agent-manager-web",
   "private": true,
   "type": "module",
   "scripts": {

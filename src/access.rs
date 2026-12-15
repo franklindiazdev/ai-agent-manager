@@ -1309,7 +1309,7 @@ mod tests {
             agents_dir: home.join("agents"),
             runtime_dir: home.join("run"),
             claude_bin: home.join("claude"),
-            self_bin: home.join("agent-manager"),
+            self_bin: home.join("ai-agent-manager"),
             home_link: None,
             path_dirs: Vec::new(),
             port: 0,

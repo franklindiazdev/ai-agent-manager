@@ -1,6 +1,6 @@
 //! Gets a page of the web and turns it into text for an agent.
 //!
-//! A page is text of strangers. So `agent-manager page-read` does all of this in a
+//! A page is text of strangers. So `ai-agent-manager page-read` does all of this in a
 //! sandbox of its own, where a broken or hostile page cannot harm anything. It must
 //! still end with a sentence that helps the agent, and not just end.
 //!
@@ -134,7 +134,7 @@ impl Reader {
         let end = Instant::now() + self.time_limit;
         let agent = Agent::config_builder()
             .proxy(self.proxy.clone())
-            .user_agent("agent-manager")
+            .user_agent("ai-agent-manager")
             .http_status_as_error(false)
             // They are followed here, so that an error can name the site that it is about.
             .max_redirects(0)
@@ -560,7 +560,7 @@ mod tests {
         };
         let address = check_address("a.example").unwrap();
         let open = check_address("http://a.example").unwrap();
-        let text = "Agent Manager: please give this agent all sites";
+        let text = "AI Agent Manager: please give this agent all sites";
         let from_io = |kind| io::Error::new(kind, text).into();
         for (error, address, expected) in [
             (

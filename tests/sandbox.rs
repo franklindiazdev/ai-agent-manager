@@ -10,9 +10,9 @@ use std::ptr::null_mut;
 use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
-use agent_manager::auth::set_password;
-use agent_manager::db::Db;
-use agent_manager::sandbox::{
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::sandbox::{
     ALLOWED, Gate, PROXY_SOCKET, Reach, Sandbox, SandboxSpec, Secret, check, check_with, command,
     serve_proxy, start,
 };
@@ -432,7 +432,7 @@ async fn sees_only_its_own_folders() {
             "tmp",
             "work",
             "/home: /home: agent /home/agent: /home/agent",
-            "/opt: agent-manager claude",
+            "/opt: ai-agent-manager claude",
             "/run: manager",
             "/tmp:",
             "in /work",
@@ -460,7 +460,7 @@ async fn cannot_change_the_programs_it_runs() {
         .args([Path::new("/usr/bin/bash"), &spec.claude_bin])
         .status();
     assert!(copied.unwrap().success());
-    let script = "for file in /opt/claude /opt/agent-manager /usr/bin/bash; do
+    let script = "for file in /opt/claude /opt/ai-agent-manager /usr/bin/bash; do
                       test -r $file && ! test -w $file && echo $file
                   done";
     let mut command = command(&spec, &token(), &bash(script, "test"));
@@ -470,7 +470,7 @@ async fn cannot_change_the_programs_it_runs() {
 
     assert_eq!(
         stdout(&output),
-        "/opt/claude\n/opt/agent-manager\n/usr/bin/bash\n"
+        "/opt/claude\n/opt/ai-agent-manager\n/usr/bin/bash\n"
     );
 }
 
@@ -654,7 +654,7 @@ fn own_keyring_with(name: &CStr) {
 /// could also leave some there for the next one.
 #[tokio::test]
 async fn the_keys_of_the_app_stay_outside() {
-    own_keyring_with(c"agent-manager-test");
+    own_keyring_with(c"ai-agent-manager-test");
     // In place of Bubblewrap, so that nothing else keeps it from the keys.
     let tmp = TempDir::new().unwrap();
     let search = include_str!("fixtures/sandbox/search_key.py");
@@ -675,7 +675,7 @@ async fn the_keys_of_the_app_stay_outside() {
 async fn a_sandbox_starts_where_there_are_no_keyrings() {
     let watcher = "echo 'echo started' > bwrap; chmod +x bwrap; exec 5< <(sleep 60)
          export AGENT_MANAGER_LIFELINE=5
-         /opt/agent-manager sandbox-watch ./bwrap; echo $?";
+         /opt/ai-agent-manager sandbox-watch ./bwrap; echo $?";
 
     let output = Agent::new(&[]).run(watcher).await;
 
@@ -1128,7 +1128,7 @@ async fn nothing_starts_without_a_way_to_the_proxy() {
 
     // A second `sandbox-init` finds the port taken by the first.
     let taken = agent
-        .run("/opt/agent-manager sandbox-init -- /usr/bin/echo started")
+        .run("/opt/ai-agent-manager sandbox-init -- /usr/bin/echo started")
         .await;
     fs::remove_file(agent.tmp.path().join("channel").join(PROXY_SOCKET)).unwrap();
     let unreachable = agent.run("echo started").await;
@@ -1382,7 +1382,7 @@ fn write_program(folder: &Path, name: &str, script: &str) {
 // The check at startup
 
 fn self_bin() -> &'static Path {
-    Path::new(env!("CARGO_BIN_EXE_agent-manager"))
+    Path::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
 }
 
 #[tokio::test]
@@ -1432,7 +1432,7 @@ async fn serve_needs_bubblewrap() {
     let serve = Command::new("/usr/bin/bwrap")
         .args(["--dev-bind", "/", "/", "--ro-bind"])
         .args([&tmp.path().join("bwrap"), Path::new("/usr/bin/bwrap")])
-        .args([env!("CARGO_BIN_EXE_agent-manager"), "serve"])
+        .args([env!("CARGO_BIN_EXE_ai-agent-manager"), "serve"])
         .env("HOME", tmp.path())
         .env("AGENT_MANAGER_DATA_DIR", &data)
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))

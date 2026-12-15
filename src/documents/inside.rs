@@ -1,4 +1,4 @@
-//! The part inside the sandbox, `agent-manager document-read`: runs the converter, and
+//! The part inside the sandbox, `ai-agent-manager document-read`: runs the converter, and
 //! says in one sentence why there is no text. It may take the memory that it needs.
 
 use std::fs;

@@ -6,14 +6,14 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::agents::role_file::content_hash;
-use agent_manager::api::{App, router, router_rechecking_every};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::tools::Queues;
+use ai_agent_manager::agents::role_file::content_hash;
+use ai_agent_manager::api::{App, router, router_rechecking_every};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::tools::Queues;
 use reqwest::header::{CONTENT_TYPE, COOKIE, HOST, ORIGIN, SET_COOKIE};
 use reqwest::{Client, Response, StatusCode};
 use tempfile::TempDir;
@@ -37,7 +37,7 @@ fn config(dir: PathBuf, port: u16) -> Config {
         path_dirs: Vec::new(),
         agents_dir: dir.join("agents"),
         claude_bin: dir.join("claude"),
-        self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+        self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
         runtime_dir: dir.join("run"),
         data_dir: dir,
         port,
@@ -666,7 +666,7 @@ async fn files_outside_the_web_folder_are_not_served() {
 }
 
 fn serve(tmp: &TempDir) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-manager"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"));
     command
         .arg("serve")
         .env("HOME", tmp.path())
@@ -694,7 +694,7 @@ async fn serve_needs_init() {
 
         assert_eq!(output.status.code(), Some(1));
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("agent-manager init"), "{stderr}");
+        assert!(stderr.contains("ai-agent-manager init"), "{stderr}");
         assert_eq!(tmp.path().join("data").exists(), with_database);
     }
 }
@@ -809,7 +809,7 @@ async fn a_second_copy_with_the_same_data_changes_nothing() {
     assert_eq!(state().await, "streaming");
 
     // A new token can be entered meanwhile.
-    let mut init = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+    let mut init = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
         .arg("init")
         .env("HOME", tmp.path())
         .env("AGENT_MANAGER_DATA_DIR", &data)
@@ -897,7 +897,7 @@ async fn an_agent_has_the_time_zone_of_the_app() {
             say '"method":"notifications/initialized"'
             say '"id":2,"method":"tools/call","params":{"name":"state_read","arguments":{}}'
             until grep -q '"id":2' /work/answers; do sleep 0.05; done
-        } | /opt/agent-manager mcp /run/manager/tools.sock >/work/answers
+        } | /opt/ai-agent-manager mcp /run/manager/tools.sock >/work/answers
         touch /work/ready"#;
     let work = program.reply_with(&data, script).await;
     for _ in 0..200 {

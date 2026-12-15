@@ -179,7 +179,7 @@ fn check_version(connection: &Connection, path: &Path) -> anyhow::Result<i64> {
     let applied: i64 = connection.pragma_query_value(None, "user_version", |r| r.get(0))?;
     ensure!(
         applied <= LATEST,
-        "the data folder {} belongs to a newer version of Agent Manager: use that version, or \
+        "the data folder {} belongs to a newer version of AI Agent Manager: use that version, or \
          another data folder",
         path.parent().unwrap_or(path).display()
     );

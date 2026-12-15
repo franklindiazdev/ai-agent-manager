@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use agent_manager::access::Site;
-use agent_manager::pages::{Address, Reader, Request, check_address};
-use agent_manager::sandbox::{Gate, PROXY_SOCKET, Reach, serve_proxy};
+use ai_agent_manager::access::Site;
+use ai_agent_manager::pages::{Address, Reader, Request, check_address};
+use ai_agent_manager::sandbox::{Gate, PROXY_SOCKET, Reach, serve_proxy};
 use tempfile::TempDir;
 use tokio::io::copy_bidirectional;
 use tokio::net::{UnixListener, UnixStream};
@@ -145,7 +145,7 @@ pub fn address(url: &str) -> Address {
     check_address(url).unwrap()
 }
 
-/// `agent-manager page-read`, alone with a home of its own.
+/// `ai-agent-manager page-read`, alone with a home of its own.
 pub struct Program {
     pub tmp: TempDir,
     pub settings: Vec<(&'static str, String)>,
@@ -176,7 +176,7 @@ impl Program {
     pub fn run(&self, request: &str) -> Output {
         let file = self.file("request.json");
         fs::write(&file, request).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_agent-manager"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"));
         command
             .arg("page-read")
             .arg(file)

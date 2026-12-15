@@ -2,15 +2,15 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_manager::agents::role_file::{RoleFile, content_hash};
-use agent_manager::agents::store::{self, AgentError};
-use agent_manager::api::{App, router};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::Events;
-use agent_manager::tools::Queues;
+use ai_agent_manager::agents::role_file::{RoleFile, content_hash};
+use ai_agent_manager::agents::store::{self, AgentError};
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::Events;
+use ai_agent_manager::tools::Queues;
 use reqwest::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ async fn start() -> Server {
             path_dirs: Vec::new(),
             agents_dir: tmp.path().join("claude/agents"),
             claude_bin: tmp.path().join("claude-bin"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             runtime_dir: tmp.path().join("run"),
             port,
             allowed_hosts: Vec::new(),

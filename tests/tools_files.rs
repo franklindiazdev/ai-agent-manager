@@ -9,15 +9,15 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use agent_manager::access::{self, Folder, Internet};
-use agent_manager::commands::NoCommands;
-use agent_manager::documents;
-use agent_manager::events::Event;
-use agent_manager::files::{self, NewFile, StoredFile, View, to_text};
-use agent_manager::notes::{self, Mark};
-use agent_manager::sandbox::Secret;
-use agent_manager::section::{Section, Writer};
-use agent_manager::tools::{Channel, Outside, SessionContext, open_channel_with};
+use ai_agent_manager::access::{self, Folder, Internet};
+use ai_agent_manager::commands::NoCommands;
+use ai_agent_manager::documents;
+use ai_agent_manager::events::Event;
+use ai_agent_manager::files::{self, NewFile, StoredFile, View, to_text};
+use ai_agent_manager::notes::{self, Mark};
+use ai_agent_manager::sandbox::Secret;
+use ai_agent_manager::section::{Section, Writer};
+use ai_agent_manager::tools::{Channel, Outside, SessionContext, open_channel_with};
 use base64::prelude::{BASE64_STANDARD, Engine};
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
@@ -757,7 +757,7 @@ async fn a_text_cannot_look_like_what_the_app_says() {
 
 /// The program that Claude Code starts, and a client that speaks through it.
 async fn bridge(channel: &Channel) -> (Client, tokio::process::Child) {
-    let mut program = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+    let mut program = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
         .arg("mcp")
         .arg(channel.dir.join("tools.sock"))
         .env_clear()
@@ -2356,7 +2356,7 @@ async fn a_file_from_outside_cannot_be_handed_over() {
 
 /// What the commands of the agent see as their home.
 fn chat_home(chat: &Chat) -> PathBuf {
-    agent_manager::commands::home(&chat.app.config, &chat.agent_id)
+    ai_agent_manager::commands::home(&chat.app.config, &chat.agent_id)
 }
 
 /// The agent changes what a path leads to as fast as it can.

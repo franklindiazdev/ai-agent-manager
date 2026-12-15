@@ -149,7 +149,7 @@ async function sendNext(client: QueryClient, section: Section): Promise<void> {
 /** Says what the operator can do. The error stays, also when the app is back. */
 function withNextStep(error: Error) {
   if (hasCode(error, 'no_answer')) {
-    const why = 'The server did not answer. Check that agent-manager is running.'
+    const why = 'The server did not answer. Check that ai-agent-manager is running.'
     return new Error(`${why} Choose it again.`)
   }
   // Only its name can be.

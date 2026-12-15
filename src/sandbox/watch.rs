@@ -34,7 +34,7 @@ use super::{close_on_exec, exit_code, filter, keep_open};
 /// that happened, the system closes the pipe.
 pub(super) const LIFELINE: &str = "AGENT_MANAGER_LIFELINE";
 /// How the names of the scopes of commands begin.
-pub(crate) const SCOPE_PREFIX: &str = "agent-manager-";
+pub(crate) const SCOPE_PREFIX: &str = "ai-agent-manager-";
 /// Comes on stderr before the number of processes in a scope that the system has ended
 /// because memory ran out.
 pub(crate) const OUT_OF_MEMORY: &str = "oom_kill ";

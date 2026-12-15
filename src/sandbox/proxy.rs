@@ -20,7 +20,7 @@ const MAX_CONNECTIONS: usize = 64;
 
 /// The header of an answer that is a refusal of this proxy. Without encryption, it
 /// arrives in place of the answer of a site, and looks like one.
-pub(crate) const REFUSAL_MARK: (&str, &str) = ("Proxy-Status", "agent-manager");
+pub(crate) const REFUSAL_MARK: (&str, &str) = ("Proxy-Status", "ai-agent-manager");
 
 /// Serves the sandbox that has `listener` in its channel folder. `gate` decides
 /// where it may connect to. Dropping this ends the open connections too.
@@ -334,7 +334,7 @@ async fn refuse(mut client: BufReader<UnixStream>, status: &str, reason: &str) {
         "" => (String::new(), String::new()),
         _ => (
             format!("Content-Type: text/plain\r\n{name}: {value}\r\n"),
-            format!("Agent Manager: {reason}\n"),
+            format!("AI Agent Manager: {reason}\n"),
         ),
     };
     let length = body.len();
@@ -498,10 +498,11 @@ mod tests {
             ("example.org:443", "example.org"),
             ("1.1.1.1:443", "1.1.1.1"),
         ] {
-            let body = format!("Agent Manager: {shown} is not one of the sites of this agent.\n");
+            let body =
+                format!("AI Agent Manager: {shown} is not one of the sites of this agent.\n");
             let expected = format!(
                 "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\n\
-                 Proxy-Status: agent-manager\r\n\
+                 Proxy-Status: ai-agent-manager\r\n\
                  Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
@@ -564,7 +565,7 @@ mod tests {
                 "{answer}"
             );
             assert!(
-                answer.ends_with(&format!("\r\n\r\nAgent Manager: {reason}\n")),
+                answer.ends_with(&format!("\r\n\r\nAI Agent Manager: {reason}\n")),
                 "{answer}"
             );
         }
@@ -723,7 +724,7 @@ mod tests {
                 answer.starts_with("HTTP/1.1 400 Bad Request\r\n"),
                 "{request:?}: {answer}"
             );
-            let reason = "\r\n\r\nAgent Manager: this request is too long or not understood.\n";
+            let reason = "\r\n\r\nAI Agent Manager: this request is too long or not understood.\n";
             assert!(answer.ends_with(reason), "{answer}");
         }
         assert_eq!(gate.visits(), []);

@@ -45,7 +45,7 @@ const CONTENT_POLICY: &str = "default-src 'self'; img-src 'self' data:; \
                               style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
 
 const NOT_BUILT: &str = "<!doctype html>\n<meta charset=\"utf-8\">\n\
-                         <title>Agent manager</title>\n\
+                         <title>AI agent manager</title>\n\
                          <p>The web interface has not been built.</p>\n";
 
 /// How long a browser waits before it connects again. Short, so that a restart of

@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use agent_manager::api::App;
-use agent_manager::auth::set_password;
-use agent_manager::chat::{self, Chats};
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::notes;
-use agent_manager::section::Section;
-use agent_manager::tools::Queues;
+use ai_agent_manager::api::App;
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::{self, Chats};
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::notes;
+use ai_agent_manager::section::Section;
+use ai_agent_manager::tools::Queues;
 use futures_util::future::{FutureExt, join_all};
 use reqwest::header::{CONTENT_TYPE, COOKIE};
 use reqwest::{Method, Response, StatusCode};
@@ -448,7 +448,7 @@ async fn a_wrong_model_is_named_and_can_be_corrected() {
 
 /// The program itself, with its data in this folder.
 fn serve(dir: &Path, port: u16) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-manager"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"));
     command
         .arg("serve")
         .env("HOME", dir)
@@ -1366,7 +1366,7 @@ async fn no_reply_begins_while_its_agent_is_archived() {
 async fn a_missing_token_is_explained() {
     let server = start().await;
     let conversation = server.conversation().await;
-    let explanation = "There is no Claude token yet. Run `agent-manager init` and enter one.";
+    let explanation = "There is no Claude token yet. Run `ai-agent-manager init` and enter one.";
     let token = server.app.config.claude_token_file();
 
     fs::write(&token, " \n").unwrap();

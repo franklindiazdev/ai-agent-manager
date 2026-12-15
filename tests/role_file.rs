@@ -1,4 +1,4 @@
-use agent_manager::agents::role_file::{RoleError, RoleFile, content_hash};
+use ai_agent_manager::agents::role_file::{RoleError, RoleFile, content_hash};
 use serde_yaml_ng::Value;
 
 const HANDWRITTEN: &str = include_str!("fixtures/agents/handwritten.md");

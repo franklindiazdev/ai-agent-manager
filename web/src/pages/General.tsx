@@ -9,7 +9,7 @@ export function General() {
   useLayoutEffect(() => window.scrollTo({ top: 0 }), [pathname])
   return (
     <>
-      <title>General - Agent manager</title>
+      <title>General - AI agent manager</title>
       <BackToAgents />
       <h1 className="mb-2 text-2xl font-semibold">General</h1>
       <div className="sticky top-(--notice) z-10 bg-page">

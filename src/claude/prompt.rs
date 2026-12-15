@@ -11,7 +11,7 @@ pub(crate) const SEARCH: &str = "WebSearch";
 
 /// The same for every agent.
 const MANAGED: &str = "\
-You are managed by Agent Manager. Your memory between conversations is your notes and files.
+You are managed by AI Agent Manager. Your memory between conversations is your notes and files.
 There are two sections: your own, which only you and the operator see, and General, which all agents read.
 At the start of each conversation, call state_read first, whatever you are asked: what you know and the rules for your work are there.
 It shows the newest notes and files of both sections, in General those of the operator first, and says how to get the rest. Before you begin, read with file_read the files that can help or that have rules for the work, such as a style guide. Before you say that you do not know something, read the rest, too.

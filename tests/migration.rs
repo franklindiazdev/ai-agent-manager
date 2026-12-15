@@ -3,15 +3,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
-use agent_manager::access;
-use agent_manager::api::App;
-use agent_manager::chat::{self, Chats};
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::Events;
-use agent_manager::notes;
-use agent_manager::section::Section;
-use agent_manager::tools::Queues;
+use ai_agent_manager::access;
+use ai_agent_manager::api::App;
+use ai_agent_manager::chat::{self, Chats};
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::Events;
+use ai_agent_manager::notes;
+use ai_agent_manager::section::Section;
+use ai_agent_manager::tools::Queues;
 use rusqlite::Connection;
 use rusqlite::config::DbConfig;
 use serde_json::{Value, json};
@@ -149,7 +149,7 @@ fn app(db: Db, tmp: &TempDir) -> App {
             agents_dir: tmp.path().join("agents"),
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port: 0,
             allowed_hosts: Vec::new(),
         }),
@@ -461,7 +461,7 @@ fn no_copy_means_no_change() {
     std::fs::write(tmp.path().join("backups"), "").unwrap();
 
     let started = Command::new("timeout")
-        .args(["20", env!("CARGO_BIN_EXE_agent-manager"), "serve"])
+        .args(["20", env!("CARGO_BIN_EXE_ai-agent-manager"), "serve"])
         .env("HOME", tmp.path())
         .env("AGENT_MANAGER_DATA_DIR", tmp.path())
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))

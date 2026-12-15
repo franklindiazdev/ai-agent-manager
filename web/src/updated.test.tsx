@@ -10,7 +10,7 @@ import {
   streamSends,
 } from './testing.tsx'
 
-const UPDATED = 'Agent Manager was updated. Reload this page.'
+const UPDATED = 'AI Agent Manager was updated. Reload this page.'
 
 // One test in its own file, because a page knows its version until it is loaded
 // again.

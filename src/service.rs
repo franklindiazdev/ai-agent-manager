@@ -6,15 +6,15 @@ use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use agent_manager::config::Config;
+use ai_agent_manager::config::Config;
 use anyhow::{Context, bail, ensure};
 
 /// In the home folder.
-const UNIT: &str = ".config/systemd/user/agent-manager.service";
+const UNIT: &str = ".config/systemd/user/ai-agent-manager.service";
 const NEXT_STEPS: &str = "
 Start the service now, and each time you log in:
   systemctl --user daemon-reload
-  systemctl --user enable --now agent-manager
+  systemctl --user enable --now ai-agent-manager
 
 Start it with the computer, and keep it running while you are logged out:
   loginctl enable-linger";
@@ -74,7 +74,7 @@ fn unit(program: &Path, settings: &[(&str, String)]) -> anyhow::Result<String> {
     Ok(format!(
         "\
 [Unit]
-Description=Agent Manager
+Description=AI Agent Manager
 
 [Service]
 ExecStart={start} serve

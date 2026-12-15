@@ -5,18 +5,18 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use agent_manager::agents::role_file::RoleFile;
-use agent_manager::agents::store;
-use agent_manager::api::App;
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::files;
-use agent_manager::notes::{self, Mark};
-use agent_manager::section::{Section, Writer};
-use agent_manager::tools::{Channel, Queues, SessionContext, open_channel};
+use ai_agent_manager::agents::role_file::RoleFile;
+use ai_agent_manager::agents::store;
+use ai_agent_manager::api::App;
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::files;
+use ai_agent_manager::notes::{self, Mark};
+use ai_agent_manager::section::{Section, Writer};
+use ai_agent_manager::tools::{Channel, Queues, SessionContext, open_channel};
 use jiff::Timestamp;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::RunningService;
@@ -49,7 +49,7 @@ fn harness() -> Harness {
             agents_dir: tmp.path().join("agents"),
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port: 0,
             allowed_hosts: Vec::new(),
         }),
@@ -712,7 +712,7 @@ async fn mcp_command_bridges_stdio() {
     let socket = channel.dir.join("tools.sock");
 
     let bridge = tokio::task::spawn_blocking(move || {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
             .arg("mcp")
             .arg(socket)
             .env_clear()
@@ -890,7 +890,7 @@ async fn serve_removes_what_an_earlier_run_left() {
     std::fs::create_dir_all(view.join("own")).unwrap();
     std::fs::write(view.join("own/a.txt"), "a").unwrap();
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_agent-manager"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"))
         .arg("serve")
         .env_clear()
         .env("HOME", tmp.path())
@@ -947,7 +947,7 @@ async fn a_leftover_that_stays_does_not_keep_the_others() {
         .arg(folder("stuck-1"))
         .arg("--tmpfs")
         .arg(folder("stuck-2"))
-        .args([env!("CARGO_BIN_EXE_agent-manager"), "serve"])
+        .args([env!("CARGO_BIN_EXE_ai-agent-manager"), "serve"])
         .env("HOME", tmp.path())
         .env("XDG_RUNTIME_DIR", tmp.path().join("runtime"))
         .env("AGENT_MANAGER_DATA_DIR", &data)

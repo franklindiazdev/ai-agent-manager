@@ -11,8 +11,8 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use agent_manager::commands::{self, Program, browser, run};
-use agent_manager::sandbox::{Gate, Reach};
+use ai_agent_manager::commands::{self, Program, browser, run};
+use ai_agent_manager::sandbox::{Gate, Reach};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::process::Command;

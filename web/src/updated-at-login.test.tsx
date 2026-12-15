@@ -19,7 +19,7 @@ test('says that the app was updated while the page was left at the login', async
   streamOpens()
   streamSends({ type: 'web.version', id: 'second' })
 
-  await waitFor(() => screen.getByText('Agent Manager was updated. Reload this page.'))
+  await waitFor(() => screen.getByText('AI Agent Manager was updated. Reload this page.'))
   streamSends({ type: 'web.version', id: 'first' })
-  expect(screen.queryByText('Agent Manager was updated. Reload this page.')).toBeNull()
+  expect(screen.queryByText('AI Agent Manager was updated. Reload this page.')).toBeNull()
 })

@@ -18,7 +18,7 @@ export function Agent() {
   if (!agent) {
     return (
       <>
-        <title>Agent manager</title>
+        <title>AI agent manager</title>
         <BackToAgents />
         {isPending && <p className="text-muted">Loading the agent…</p>}
         {error && (
@@ -33,7 +33,7 @@ export function Agent() {
   }
   return (
     <>
-      <title>{`${agent.name} - Agent manager`}</title>
+      <title>{`${agent.name} - AI agent manager`}</title>
       <BackToAgents />
       <h1 className="mb-2 text-2xl font-semibold wrap-anywhere">{agent.name}</h1>
       {/* In reach at the end of a long conversation too. */}

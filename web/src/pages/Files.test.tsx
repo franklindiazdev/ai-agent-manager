@@ -578,7 +578,7 @@ test('says that a file cannot be read any more', async () => {
   await user.upload(input(), [gone, file('there.txt')])
   await screen.findByText(/^This file can no longer be read\./)
   // It is still there when the app is back, so it says what to do then.
-  const why = 'The server did not answer. Check that agent-manager is running. Choose it again.'
+  const why = 'The server did not answer. Check that ai-agent-manager is running. Choose it again.'
   await waitFor(() => expect(texts(uploads())[1]).toBe(`there.txt${why}`))
 })
 

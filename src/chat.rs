@@ -877,7 +877,7 @@ impl Turn {
 
 /// A part of this program failed. The log has the details.
 fn broken() -> TurnError {
-    TurnError::Crashed("an error in Agent Manager, see the server log".to_owned())
+    TurnError::Crashed("an error in AI Agent Manager, see the server log".to_owned())
 }
 
 #[cfg(test)]

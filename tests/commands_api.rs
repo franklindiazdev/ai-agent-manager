@@ -8,11 +8,11 @@ use std::ops::Deref;
 use std::path::Path;
 use std::sync::Mutex;
 
-use agent_manager::access::{self, Access, Folder, Internet, Site};
-use agent_manager::api::App;
-use agent_manager::chat::Chats;
-use agent_manager::commands::{NoCommands, browser, check_again};
-use agent_manager::documents::missing_programs;
+use ai_agent_manager::access::{self, Access, Folder, Internet, Site};
+use ai_agent_manager::api::App;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::commands::{NoCommands, browser, check_again};
+use ai_agent_manager::documents::missing_programs;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::time::{Instant, pause, resume};

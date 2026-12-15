@@ -1,15 +1,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::api::{App, router};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::notes::{self, Mark};
-use agent_manager::section::Section;
-use agent_manager::tools::Queues;
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::notes::{self, Mark};
+use ai_agent_manager::section::Section;
+use ai_agent_manager::tools::Queues;
 use futures_util::future::FutureExt;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, Response, StatusCode};
@@ -45,7 +45,7 @@ async fn start() -> Server {
             agents_dir: tmp.path().join("agents"),
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port,
             allowed_hosts: Vec::new(),
         }),

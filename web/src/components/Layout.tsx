@@ -80,15 +80,15 @@ export function Layout() {
 function useNotice() {
   const lost = useLost()
   const outdated = useOutdated()
-  if (lost) return 'No connection to Agent Manager. Trying again…'
-  return outdated ? 'Agent Manager was updated. Reload this page.' : ''
+  if (lost) return 'No connection to AI Agent Manager. Trying again…'
+  return outdated ? 'AI Agent Manager was updated. Reload this page.' : ''
 }
 
 /** The right side at `/`, which a phone does not show. */
 export function Home() {
   return (
     <>
-      <title>Agents - Agent manager</title>
+      <title>Agents - AI agent manager</title>
       <p className="text-muted">Choose an agent from the list, or create a new one.</p>
     </>
   )

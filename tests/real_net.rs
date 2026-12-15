@@ -10,9 +10,9 @@ use std::fs;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use agent_manager::access::{self, Internet, Site};
-use agent_manager::chat::Chats;
-use agent_manager::commands::browser;
+use ai_agent_manager::access::{self, Internet, Site};
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::commands::browser;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use serde_json::{Value, json};
 use tokio::time::timeout;
@@ -182,7 +182,7 @@ async fn assert_refused(hosts: &[String]) {
         // `curl` would not ask the proxy for the names of this computer by itself.
         let command = format!("curl -sS -g --noproxy '' --max-time 20 'http://{target}/'");
         let output = run(&caller, &command).await;
-        assert_eq!(output.trim(), format!("Agent Manager: {reason}"));
+        assert_eq!(output.trim(), format!("AI Agent Manager: {reason}"));
     }
 }
 

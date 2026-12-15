@@ -5,21 +5,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::access::{Access, Internet, Site};
-use agent_manager::agents::role_file::RoleFile;
-use agent_manager::agents::store;
-use agent_manager::api::App;
-use agent_manager::chat::Chats;
-use agent_manager::claude::runner::{
+use ai_agent_manager::access::{Access, Internet, Site};
+use ai_agent_manager::agents::role_file::RoleFile;
+use ai_agent_manager::agents::store;
+use ai_agent_manager::api::App;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::claude::runner::{
     SessionRef, TurnError, TurnEvent, TurnRequest, TurnResult, run_turn,
 };
-use agent_manager::commands::{NoCommands, browser};
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::Events;
-use agent_manager::notes;
-use agent_manager::section::Section;
-use agent_manager::tools::Queues;
+use ai_agent_manager::commands::{NoCommands, browser};
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::Events;
+use ai_agent_manager::notes;
+use ai_agent_manager::section::Section;
+use ai_agent_manager::tools::Queues;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::mpsc::Receiver;
@@ -67,7 +67,7 @@ impl Harness {
                 agents_dir: tmp.path().join("agents"),
                 runtime_dir: tmp.path().join("run"),
                 claude_bin,
-                self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+                self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
                 port: 0,
                 allowed_hosts: Vec::new(),
             }),
@@ -652,7 +652,8 @@ async fn without_a_token_nothing_is_prepared() {
     let h = Harness::new().await;
     let assert_refused = |outcome: Outcome| {
         assert_eq!(outcome, Err(TurnError::NoToken));
-        let explanation = "There is no Claude token yet. Run `agent-manager init` and enter one.";
+        let explanation =
+            "There is no Claude token yet. Run `ai-agent-manager init` and enter one.";
         assert_eq!(outcome.unwrap_err().to_string(), explanation);
         assert!(!h.home().join("claude").exists(), "something was prepared");
         assert_eq!(h.channels(), 0);
@@ -728,7 +729,7 @@ async fn a_token_that_is_broken_is_refused_and_not_shown() {
         }
         let file = h.app.config.claude_token_file();
         assert!(error.contains(file.to_str().unwrap()), "{error}");
-        assert!(error.contains("`agent-manager init`"), "{error}");
+        assert!(error.contains("`ai-agent-manager init`"), "{error}");
         assert!(!h.home().join("claude").exists(), "something was prepared");
     }
 }
@@ -1065,7 +1066,7 @@ async fn the_agent_gets_its_role_and_its_tools() {
 
     h.run(h.request("ok")).await.1.unwrap();
 
-    let managed = "You are managed by Agent Manager. Your memory between conversations is your \
+    let managed = "You are managed by AI Agent Manager. Your memory between conversations is your \
                    notes and files.\n\
                    There are two sections: your own, which only you and the operator see, and \
                    General, which all agents read.\n\
@@ -1118,7 +1119,7 @@ async fn the_agent_gets_its_role_and_its_tools() {
         h.read_work_json("mcp.json"),
         json!({ "mcpServers": { "manager": {
             "type": "stdio",
-            "command": "/opt/agent-manager",
+            "command": "/opt/ai-agent-manager",
             "args": ["mcp", "/run/manager/tools.sock"],
         }}})
     );
@@ -1179,7 +1180,7 @@ async fn the_tools_work_from_inside() {
 
     let (_, outcome) = h
         .run_script(&format!(
-            "coproc TOOLS {{ /opt/agent-manager mcp /run/manager/tools.sock; }}
+            "coproc TOOLS {{ /opt/ai-agent-manager mcp /run/manager/tools.sock; }}
              echo '{initialize}' >&${{TOOLS[1]}}
              read -r answer <&${{TOOLS[0]}}
              echo '{initialized}' >&${{TOOLS[1]}}

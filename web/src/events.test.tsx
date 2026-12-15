@@ -122,7 +122,7 @@ test('does not connect when the login comes back', async () => {
   expect(streams()).toEqual({ started: 0, live: 0 })
 })
 
-const LOST = 'No connection to Agent Manager. Trying again…'
+const LOST = 'No connection to AI Agent Manager. Trying again…'
 
 function pass(milliseconds: number) {
   return act(() => vi.advanceTimersByTimeAsync(milliseconds))

@@ -7,18 +7,18 @@ use std::pin::{Pin, pin};
 use std::sync::{Arc, mpsc};
 use std::task::Poll;
 
-use agent_manager::access::{
+use ai_agent_manager::access::{
     self, Access, AccessError, Checked, Folder, Folders, Internet, Repo, Site,
 };
-use agent_manager::agents::store::AgentError;
-use agent_manager::api::{App, router};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::commands::NoCommands;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::tools::Queues;
+use ai_agent_manager::agents::store::AgentError;
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::commands::NoCommands;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::tools::Queues;
 use axum::response::IntoResponse;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, StatusCode};
@@ -46,7 +46,7 @@ fn config(tmp: &TempDir) -> Config {
         agents_dir: home.join("Claude/agents"),
         runtime_dir: home.join("Runtime/agent-manager"),
         claude_bin: home.join("Programs/claude"),
-        self_bin: home.join("Tools/agent-manager"),
+        self_bin: home.join("Tools/ai-agent-manager"),
         home_link: None,
         path_dirs: Vec::new(),
         home_dir: home,
@@ -72,7 +72,7 @@ fn home() -> TempDir {
     ] {
         fs::create_dir_all(home.join(folder)).unwrap();
     }
-    fs::write(home.join("Tools/agent-manager"), "").unwrap();
+    fs::write(home.join("Tools/ai-agent-manager"), "").unwrap();
     fs::write(home.join("Versions/7/claude"), "").unwrap();
     symlink(home.join("Versions/7/claude"), home.join("Programs/claude")).unwrap();
     tmp

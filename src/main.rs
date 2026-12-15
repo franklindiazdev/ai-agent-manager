@@ -10,19 +10,19 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use agent_manager::api::{App, router};
-use agent_manager::auth;
-use agent_manager::chat::{self, Chats};
-use agent_manager::commands::{self, NoCommands};
-use agent_manager::config::Config;
-use agent_manager::db::{BACKUPS, Db};
-use agent_manager::documents;
-use agent_manager::events::Events;
-use agent_manager::files::{self, View};
-use agent_manager::pages;
-use agent_manager::run_folder;
-use agent_manager::sandbox::{self, BROKEN_TOKEN, Gate, Secret};
-use agent_manager::tools::Queues;
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth;
+use ai_agent_manager::chat::{self, Chats};
+use ai_agent_manager::commands::{self, NoCommands};
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::{BACKUPS, Db};
+use ai_agent_manager::documents;
+use ai_agent_manager::events::Events;
+use ai_agent_manager::files::{self, View};
+use ai_agent_manager::pages;
+use ai_agent_manager::run_folder;
+use ai_agent_manager::sandbox::{self, BROKEN_TOKEN, Gate, Secret};
+use ai_agent_manager::tools::Queues;
 use anyhow::{Context, bail, ensure};
 use tokio::net::TcpListener;
 
@@ -93,7 +93,7 @@ fn main() -> anyhow::Result<()> {
             let program = args.next().context("no program to run")?;
             end_with(runtime.block_on(sandbox::inside::run(program, args)))
         }
-        _ => bail!("usage: agent-manager init|serve|install-service|mcp <socket>"),
+        _ => bail!("usage: ai-agent-manager init|serve|install-service|mcp <socket>"),
     }
 }
 
@@ -170,7 +170,7 @@ async fn init() -> anyhow::Result<()> {
     // An older app that is running does not know the changed database. Held to the
     // end, so that none starts meanwhile. Otherwise both can use it at the same time.
     let _lock = if Db::needs_change(&database)? {
-        let running = "Agent Manager is running. Stop it first, because this version has to \
+        let running = "AI Agent Manager is running. Stop it first, because this version has to \
                        change the database.";
         Some(lock(data_dir)?.context(running)?)
     } else {
@@ -205,13 +205,13 @@ async fn serve() -> anyhow::Result<()> {
     let mut config = Config::load()?;
 
     let database = config.data_dir.join("manager.db");
-    let not_set_up = "not set up yet: run `agent-manager init` first";
+    let not_set_up = "not set up yet: run `ai-agent-manager init` first";
     // Checked first, because opening would create an empty database.
     ensure!(database.is_file(), not_set_up);
     // Before the database is opened, because that may already change it.
     let _lock = lock(&config.data_dir)?.with_context(|| {
         let data_dir = config.data_dir.display();
-        format!("Agent Manager is already running with the data folder {data_dir}")
+        format!("AI Agent Manager is already running with the data folder {data_dir}")
     })?;
     let db = Db::open(&database)?;
     ensure!(auth::has_password(&db).await?, not_set_up);

@@ -145,9 +145,9 @@ impl fmt::Display for TurnError {
             }
             Self::Stopped => f.write_str("The reply was stopped."),
             Self::Crashed(problem) => write!(f, "The reply ended unexpectedly: {problem}"),
-            Self::NoToken => {
-                f.write_str("There is no Claude token yet. Run `agent-manager init` and enter one.")
-            }
+            Self::NoToken => f.write_str(
+                "There is no Claude token yet. Run `ai-agent-manager init` and enter one.",
+            ),
         }
     }
 }
@@ -363,7 +363,7 @@ pub(crate) fn read_secret(file: &Path) -> anyhow::Result<Option<Secret>> {
     };
     Secret::parse(&text).with_context(|| {
         let file = file.display();
-        format!("cannot use {file}, run `agent-manager init` again")
+        format!("cannot use {file}, run `ai-agent-manager init` again")
     })
 }
 
@@ -479,7 +479,7 @@ fn effort(role: &RoleFile) -> Option<&'static str> {
 fn mcp_json() -> Value {
     json!({ "mcpServers": { "manager": {
         "type": "stdio",
-        "command": "/opt/agent-manager",
+        "command": "/opt/ai-agent-manager",
         "args": ["mcp", "/run/manager/tools.sock"],
     }}})
 }

@@ -59,7 +59,7 @@ function accessOf({ name, access }: NewFields): AccessForm {
 export function NewAgent() {
   return (
     <div className="max-w-3xl">
-      <title>New agent - Agent manager</title>
+      <title>New agent - AI agent manager</title>
       <BackToAgents />
       <h1 className="mb-2 text-2xl font-semibold">New agent</h1>
       <Tabs

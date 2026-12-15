@@ -8,9 +8,9 @@ use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use agent_manager::access::Site;
-use agent_manager::commands::browser;
-use agent_manager::sandbox::{Gate, Reach, Visit};
+use ai_agent_manager::access::Site;
+use ai_agent_manager::commands::browser;
+use ai_agent_manager::sandbox::{Gate, Reach, Visit};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::timeout;
@@ -433,7 +433,7 @@ async fn what_the_app_adds_cannot_be_changed_or_filled() {
     let command = "ulimit -c; ulimit -c 1 2> /dev/null || echo refused
          df --output=size --block-size=1 /tmp | tail -n 1
          for file in /run/manager/{new,command,start.json} \\
-             /opt/agent/bin/agent-manager /etc/{hosts,passwd,ssh/ssh_config}; do
+             /opt/agent/bin/ai-agent-manager /etc/{hosts,passwd,ssh/ssh_config}; do
              { echo x >> $file; } 2> /dev/null && echo \"$file was changed\"
          done
          true";
@@ -479,7 +479,7 @@ async fn without_a_gate_there_is_no_network() {
              for port in {port} 3128; do
                  (exec 3<> /dev/tcp/127.0.0.1/$port) 2> /dev/null || echo refused
              done
-             agent-manager connect example.com 22; echo $?"
+             ai-agent-manager connect example.com 22; echo $?"
         ))
         .await;
 
@@ -505,7 +505,7 @@ async fn with_a_gate_the_app_is_not_reachable() {
 
     let target = format!("127.0.0.1:{port}");
     let reason = "in the local network or not public";
-    let expected = format!("refused\nAgent Manager: {target} is {reason}.\n");
+    let expected = format!("refused\nAI Agent Manager: {target} is {reason}.\n");
     assert_eq!(finished.output, expected);
     let refused = Some(reason.to_owned());
     assert_eq!(finished.visits, [Visit { target, refused }]);
@@ -567,8 +567,8 @@ async fn ssh_goes_through_the_proxy() {
     let agent = Agent::new();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut job = agent.job(
-        "agent-manager connect other.example 22; echo $?
-         agent-manager connect git.example 22 < <(echo ping; sleep 60)
+        "ai-agent-manager connect other.example 22; echo $?
+         ai-agent-manager connect git.example 22 < <(echo ping; sleep 60)
          ssh git@git.example 2> /dev/null",
     );
     job.gate = Some(gate(listener.local_addr().unwrap()));

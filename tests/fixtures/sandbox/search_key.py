@@ -9,6 +9,6 @@ import sys
 SEARCH, SESSION_KEYRING = 10, -3
 libc = ctypes.CDLL(None, use_errno=True)
 keyctl = 250 if platform.machine() == "x86_64" else 219
-key = libc.syscall(keyctl, SEARCH, SESSION_KEYRING, b"user", b"agent-manager-test", 0)
+key = libc.syscall(keyctl, SEARCH, SESSION_KEYRING, b"user", b"ai-agent-manager-test", 0)
 print("found" if key >= 0 else errno.errorcode[ctypes.get_errno()])
 sys.exit(1)

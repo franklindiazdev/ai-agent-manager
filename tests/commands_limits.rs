@@ -5,7 +5,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::time::Duration;
 
-use agent_manager::commands::{self, Finished, Job, Limit, Limits, run};
+use ai_agent_manager::commands::{self, Finished, Job, Limit, Limits, run};
 use tokio::process::Command;
 use tokio::time::{Instant, pause, resume, sleep, sleep_until};
 use tokio_util::sync::CancellationToken;

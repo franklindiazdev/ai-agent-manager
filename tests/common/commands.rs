@@ -6,9 +6,9 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use agent_manager::access::{Checked, Repo};
-use agent_manager::commands::{Finished, Job, Limits, Program, home, run};
-use agent_manager::config::Config;
+use ai_agent_manager::access::{Checked, Repo};
+use ai_agent_manager::commands::{Finished, Job, Limits, Program, home, run};
+use ai_agent_manager::config::Config;
 use tempfile::TempDir;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
@@ -115,7 +115,7 @@ pub fn config(root: &Path) -> Config {
         agents_dir: root.join("agents"),
         runtime_dir: root.join("run"),
         claude_bin: root.join("claude"),
-        self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+        self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
         port: 0,
         allowed_hosts: Vec::new(),
     }
@@ -176,7 +176,7 @@ pub fn scope(marker: &str) -> PathBuf {
     let scope = Path::new("/sys/fs/cgroup").join(path);
     let name = scope.file_name().unwrap().to_str().unwrap();
     assert!(
-        name.starts_with("agent-manager-") && name.ends_with(".scope"),
+        name.starts_with("ai-agent-manager-") && name.ends_with(".scope"),
         "{name}"
     );
     scope

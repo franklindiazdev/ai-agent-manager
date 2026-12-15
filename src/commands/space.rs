@@ -63,7 +63,7 @@ const OWN_FILES: &[(&str, &str)] = &[
     ),
     (
         "ssh/ssh_config",
-        "Host *\n    ProxyCommand /opt/agent/bin/agent-manager connect %h %p\n",
+        "Host *\n    ProxyCommand /opt/agent/bin/ai-agent-manager connect %h %p\n",
     ),
 ];
 
@@ -180,7 +180,7 @@ pub(super) fn set_up(
         arguments.mount("--ro-bind", &etc.join(&name), &Path::new("/etc").join(name));
     }
     let programs = Path::new(OWN_PROGRAMS);
-    arguments.mount("--ro-bind", self_bin, &programs.join("agent-manager"));
+    arguments.mount("--ro-bind", self_bin, &programs.join("ai-agent-manager"));
     let browser = match job.program {
         // It has no use for one, and a document may take over what is there.
         Program::Document { .. } => None,
@@ -232,7 +232,7 @@ pub(super) fn set_up(
     for (name, value) in variables(job) {
         arguments.add(["--setenv", name, &value]);
     }
-    let own_program = format!("{OWN_PROGRAMS}/agent-manager");
+    let own_program = format!("{OWN_PROGRAMS}/ai-agent-manager");
     // To be followed by the number of the mark.
     arguments.add(["--chdir", "/", "--", &own_program, "sandbox-init", "run"]);
     Ok(arguments.0)
@@ -248,7 +248,7 @@ fn reader(
 ) -> anyhow::Result<Vec<String>> {
     write(&channel.join(file), serde_json::to_string(request)?)?;
     Ok(vec![
-        format!("{OWN_PROGRAMS}/agent-manager"),
+        format!("{OWN_PROGRAMS}/ai-agent-manager"),
         name.to_owned(),
         format!("{CHANNEL_DIR}/{file}"),
     ])

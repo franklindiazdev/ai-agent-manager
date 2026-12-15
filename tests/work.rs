@@ -12,13 +12,13 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use agent_manager::access::{self, Folder, Internet};
-use agent_manager::api::App;
-use agent_manager::chat::Chats;
-use agent_manager::commands::{self, NoCommands};
-use agent_manager::config::Config;
-use agent_manager::sandbox::Secret;
-use agent_manager::tools::{SessionContext, open_channel};
+use ai_agent_manager::access::{self, Folder, Internet};
+use ai_agent_manager::api::App;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::commands::{self, NoCommands};
+use ai_agent_manager::config::Config;
+use ai_agent_manager::sandbox::Secret;
+use ai_agent_manager::tools::{SessionContext, open_channel};
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use reqwest::StatusCode;
@@ -175,7 +175,7 @@ fn connects() -> String {
     });
     let ready = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
     format!(
-        "coproc tools {{ /opt/agent-manager mcp /run/manager/tools.sock; }}
+        "coproc tools {{ /opt/ai-agent-manager mcp /run/manager/tools.sock; }}
          send() {{ printf '%s\\n' \"$1\" >&\"${{tools[1]}}\"; }}
          send '{hello}'; read -r answer <&\"${{tools[0]}}\"; send '{ready}'"
     )
@@ -1164,7 +1164,10 @@ async fn sites_that_were_refused_are_named_after_the_output() {
     let ran = caller.run(&asks_for(&["example.net:443"])).await;
     let (_, output, after) = parts(&ran);
     let reason = "not one of the sites of this agent";
-    assert_eq!(output, format!("Agent Manager: example.net is {reason}.\n"));
+    assert_eq!(
+        output,
+        format!("AI Agent Manager: example.net is {reason}.\n")
+    );
     assert_eq!(after, [format!("Not reached: example.net ({reason})")]);
     let detail = chat.detail(&chat.steps().await[0]).await;
     let visits = json!([{ "target": "example.net", "refused": reason }]);

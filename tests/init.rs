@@ -10,14 +10,14 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use agent_manager::db::Db;
+use ai_agent_manager::db::Db;
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-/// `agent-manager init`. HOME and every path point inside `tmp`, so the real
+/// `ai-agent-manager init`. HOME and every path point inside `tmp`, so the real
 /// home directory is never touched.
 fn init_command(tmp: &TempDir) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_agent-manager"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ai-agent-manager"));
     command
         .arg("init")
         .env("HOME", tmp.path())
@@ -362,7 +362,7 @@ fn init_does_not_change_the_database_under_a_running_older_app() {
 
     assert_eq!(refused.status.code(), Some(1));
     let error = String::from_utf8_lossy(&refused.stderr);
-    let expected = "Error: Agent Manager is running. Stop it first, because this version has to \
+    let expected = "Error: AI Agent Manager is running. Stop it first, because this version has to \
                     change the database.\n";
     assert_eq!(error, expected);
     assert_eq!(state(), before);
@@ -571,7 +571,7 @@ async fn a_database_of_a_newer_version_is_refused_and_not_touched() {
     };
     // `timeout`, because one that is not refused would run on.
     let serve = Command::new("timeout")
-        .args(["20", env!("CARGO_BIN_EXE_agent-manager"), "serve"])
+        .args(["20", env!("CARGO_BIN_EXE_ai-agent-manager"), "serve"])
         .env("HOME", tmp.path())
         .env("AGENT_MANAGER_DATA_DIR", &dir)
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))

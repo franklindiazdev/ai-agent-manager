@@ -1,9 +1,9 @@
 use std::fs;
 use std::time::Duration;
 
-use agent_manager::access::Internet;
-use agent_manager::chat::{self, Chats};
-use agent_manager::steps::{self, Kind, Start, StepEnd, Visit};
+use ai_agent_manager::access::Internet;
+use ai_agent_manager::chat::{self, Chats};
+use ai_agent_manager::steps::{self, Kind, Start, StepEnd, Visit};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::time::sleep;

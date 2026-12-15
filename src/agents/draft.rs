@@ -107,7 +107,7 @@ fn instruction() -> String {
     let built_in = BUILT_IN_NAMES.join(", ");
     format!(
         "\
-You write the first draft of an agent for Agent Manager, an app in which one person, the \
+You write the first draft of an agent for AI Agent Manager, an app in which one person, the \
 operator, talks with agents. The operator corrects your draft before anything is created.
 
 The message has a fixed first line. All text after it was written by the operator and describes \

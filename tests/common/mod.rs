@@ -10,16 +10,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_manager::access::{self, Internet, Site};
-use agent_manager::agents::role_file::RoleFile;
-use agent_manager::agents::store;
-use agent_manager::api::{App, router};
-use agent_manager::auth::set_password;
-use agent_manager::chat::Chats;
-use agent_manager::config::Config;
-use agent_manager::db::Db;
-use agent_manager::events::{Event, Events};
-use agent_manager::tools::Queues;
+use ai_agent_manager::access::{self, Internet, Site};
+use ai_agent_manager::agents::role_file::RoleFile;
+use ai_agent_manager::agents::store;
+use ai_agent_manager::api::{App, router};
+use ai_agent_manager::auth::set_password;
+use ai_agent_manager::chat::Chats;
+use ai_agent_manager::config::Config;
+use ai_agent_manager::db::Db;
+use ai_agent_manager::events::{Event, Events};
+use ai_agent_manager::tools::Queues;
 use reqwest::header::{COOKIE, SET_COOKIE};
 use reqwest::{Client, Method, Response, StatusCode};
 use serde_json::{Value, json};
@@ -81,7 +81,7 @@ pub async fn start_as(chats: Chats, prepare: impl FnOnce(&mut App)) -> Server {
             agents_dir: tmp.path().join("agents"),
             runtime_dir: tmp.path().join("run"),
             claude_bin: repository("tests/fake-claude"),
-            self_bin: env!("CARGO_BIN_EXE_agent-manager").into(),
+            self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             port,
             allowed_hosts: Vec::new(),
         }),

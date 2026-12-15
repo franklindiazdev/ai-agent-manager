@@ -1,4 +1,4 @@
-# Agent Manager
+# AI Agent Manager
 
 A web app to create AI agents and chat with them. It's made for one person and runs on your own computer as a single program. [Claude Code](https://code.claude.com/docs) writes the replies.
 
@@ -47,7 +47,7 @@ Build the web interface first. It becomes part of the program.
 npm --prefix web ci
 npm --prefix web run build
 cargo build --release
-install -Dm755 target/release/agent-manager ~/.local/bin/agent-manager
+install -Dm755 target/release/ai-agent-manager ~/.local/bin/ai-agent-manager
 ```
 
 Get a Claude token. This opens a browser and then prints the token:
@@ -59,7 +59,7 @@ claude setup-token
 Set a password for the web interface and enter the token when asked:
 
 ```sh
-~/.local/bin/agent-manager init
+~/.local/bin/ai-agent-manager init
 ```
 
 Never put the token on a command line. Other programs could read it there and your shell history would keep it.
@@ -71,23 +71,23 @@ Each agent can have its own model and effort. More effort is slower and uses mor
 ### Start it as a service
 
 ```sh
-~/.local/bin/agent-manager install-service
+~/.local/bin/ai-agent-manager install-service
 ```
 
-This only writes `~/.config/systemd/user/agent-manager.service`. Then start it yourself:
+This only writes `~/.config/systemd/user/ai-agent-manager.service`. Then start it yourself:
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now agent-manager
+systemctl --user enable --now ai-agent-manager
 loginctl enable-linger
 ```
 
-The last line is optional. It keeps the app running when you're not logged in. To see the log, run `journalctl --user -u agent-manager`.
+The last line is optional. It keeps the app running when you're not logged in. To see the log, run `journalctl --user -u ai-agent-manager`.
 
 ### Start it by hand
 
 ```sh
-~/.local/bin/agent-manager serve
+~/.local/bin/ai-agent-manager serve
 ```
 
 Press Ctrl+C to stop it.
@@ -102,15 +102,15 @@ Run this in the folder with the new code:
 npm --prefix web ci &&
 npm --prefix web run build &&
 cargo build --release &&
-systemctl --user stop agent-manager &&
-cp ~/.local/bin/agent-manager ~/.local/bin/agent-manager.old &&
-install -Dm755 target/release/agent-manager ~/.local/bin/agent-manager &&
-systemctl --user start agent-manager
+systemctl --user stop ai-agent-manager &&
+cp ~/.local/bin/ai-agent-manager ~/.local/bin/ai-agent-manager.old &&
+install -Dm755 target/release/ai-agent-manager ~/.local/bin/ai-agent-manager &&
+systemctl --user start ai-agent-manager
 ```
 
-If your program has another name, change it in the block. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/agent-manager serve`.
+If your program has another name, change it in the block. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/ai-agent-manager serve`.
 
-The block stops at the first error. Fix it and run only the lines from that step on. Running the whole block again would overwrite `agent-manager.old` with the new program.
+The block stops at the first error. Fix it and run only the lines from that step on. Running the whole block again would overwrite `ai-agent-manager.old` with the new program.
 
 Reload any page that was open during the update.
 
@@ -133,8 +133,8 @@ An older program can't use the new database, so you restore the copy from before
 2. Stop the app and put the old program back. If you start it by hand, use Ctrl+C and skip the first line.
 
    ```sh
-   systemctl --user stop agent-manager &&
-   mv ~/.local/bin/agent-manager.old ~/.local/bin/agent-manager
+   systemctl --user stop ai-agent-manager &&
+   mv ~/.local/bin/ai-agent-manager.old ~/.local/bin/ai-agent-manager
    ```
 
 3. [Restore the copy](#restore-a-copy-from-backups), for example `before-005.db`. This also starts the old program.
@@ -433,7 +433,7 @@ Settings are environment variables. `init`, `serve` and `install-service` must s
 | `AGENT_MANAGER_ALLOWED_HOSTS` | empty | Other host names for the app, separated by commas, like `agents.example` |
 | `AGENT_MANAGER_CLAUDE_BIN` | the first `claude` in `PATH`, else `~/.local/bin/claude` | The Claude Code program |
 
-`install-service` writes the current settings into the service file. It never changes a file that already exists. To change a setting later, edit the file or delete it and run the command again. Then run `systemctl --user daemon-reload` and `systemctl --user restart agent-manager`.
+`install-service` writes the current settings into the service file. It never changes a file that already exists. To change a setting later, edit the file or delete it and run the command again. Then run `systemctl --user daemon-reload` and `systemctl --user restart ai-agent-manager`.
 
 A service often has a shorter `PATH` than your shell. If it can't find `claude`, set `AGENT_MANAGER_CLAUDE_BIN` when you run `install-service`.
 
@@ -462,7 +462,7 @@ The app copies the database once a day (UTC) and keeps the last seven copies. Ea
 
 Don't copy `manager.db` alone. The newest changes are often only in `manager.db-wal`.
 
-The commands below use the default folders and the service. Copy each block as a whole. If a step fails, the app stays stopped and your data is still in its place or in the new `replaced` folder. You can run the block again. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/agent-manager serve`.
+The commands below use the default folders and the service. Copy each block as a whole. If a step fails, the app stays stopped and your data is still in its place or in the new `replaced` folder. You can run the block again. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/ai-agent-manager serve`.
 
 Before you restore anything:
 
@@ -475,13 +475,13 @@ This copies the data folder and your agent files to a new folder in your home fo
 
 ```sh
 to=~/agent-manager-backup-$(date +%F-%H%M%S) &&
-systemctl --user stop agent-manager &&
+systemctl --user stop ai-agent-manager &&
 mkdir -p ~/.claude/agents &&
 mkdir -m 700 "$to-unfinished" &&
 cp -a ~/.local/share/agent-manager/. "$to-unfinished/data" &&
 cp -a ~/.claude/agents/. "$to-unfinished/agents" &&
 mv -T "$to-unfinished" "$to" &&
-systemctl --user start agent-manager
+systemctl --user start ai-agent-manager
 ```
 
 It includes what your agents installed, about 5 GB each at most. It doesn't include their working folders, like `~/Agents`. Copy those yourself. [MarkItDown](#read-pdf-and-office-files) isn't included either.
@@ -497,7 +497,7 @@ Put the folder of the backup in the first line. On a new computer, install the a
 ```sh
 from=~/agent-manager-backup-2026-12-24-180000 &&
 old=~/.local/share/agent-manager-replaced-$(date +%F-%H%M%S) &&
-systemctl --user stop agent-manager &&
+systemctl --user stop ai-agent-manager &&
 mkdir -p ~/.local/share/agent-manager ~/.claude/agents &&
 mkdir -m 700 "$old" &&
 cp -a ~/.claude/agents/. "$old/agents" &&
@@ -505,7 +505,7 @@ cp -a "$from/data/." "$old/new" &&
 cp -a --remove-destination "$from/agents/." ~/.claude/agents &&
 mv -T ~/.local/share/agent-manager "$old/data" &&
 mv -T "$old/new" ~/.local/share/agent-manager &&
-systemctl --user start agent-manager
+systemctl --user start ai-agent-manager
 ```
 
 The previous state is now in `~/.local/share/agent-manager-replaced-…`. To go back to it, run the same commands with that folder in the first line. Agent files that aren't in the backup stay in `~/.claude/agents`.
@@ -519,14 +519,14 @@ Put the name of the copy in the first line.
 ```sh
 copy=manager-2026-12-24.db &&
 old=replaced-$(date +%F-%H%M%S) &&
-systemctl --user stop agent-manager &&
+systemctl --user stop ai-agent-manager &&
 cd ~/.local/share/agent-manager &&
 cp -p "backups/$copy" restored.db &&
 mkdir "$old" &&
 find . -maxdepth 1 -name 'manager.db*' -exec cp -p -t "$old" {} + &&
 rm -f manager.db manager.db-wal manager.db-shm &&
 mv restored.db manager.db &&
-systemctl --user start agent-manager
+systemctl --user start ai-agent-manager
 ```
 
 The previous database is now in `replaced-…` in the data folder. Notes and conversations that you deleted after the copy are back, but Claude has lost the earlier context of those conversations.
@@ -543,14 +543,14 @@ This undoes a restore from `backups/`, with the files and their secret marks. Pu
 ```sh
 from=replaced-2026-12-26-130017 &&
 old=replaced-$(date +%F-%H%M%S) &&
-systemctl --user stop agent-manager &&
+systemctl --user stop ai-agent-manager &&
 cd ~/.local/share/agent-manager &&
 ls "$from/manager.db" &&
 mkdir "$old" &&
 find . -maxdepth 1 -name 'manager.db*' -exec cp -p -t "$old" {} + &&
 rm -f manager.db manager.db-wal manager.db-shm &&
 cp -p "$from"/manager.db* . &&
-systemctl --user start agent-manager
+systemctl --user start ai-agent-manager
 ```
 
 What you did since the restore is now in the new `replaced-…` folder. Files that you deleted or replaced since then have no content.
@@ -564,10 +564,10 @@ What you did since the restore is now in the new `replaced-…` folder. Files th
 ## Remove
 
 ```sh
-systemctl --user disable --now agent-manager
-rm ~/.config/systemd/user/agent-manager.service
+systemctl --user disable --now ai-agent-manager
+rm ~/.config/systemd/user/ai-agent-manager.service
 systemctl --user daemon-reload
-rm ~/.local/bin/agent-manager
+rm ~/.local/bin/ai-agent-manager
 chmod -R u+rwX ~/.local/share/agent-manager
 rm -r ~/.local/share/agent-manager
 rm -rf "${XDG_RUNTIME_DIR:?}/agent-manager"
@@ -596,10 +596,10 @@ If only this app needed it, run `loginctl disable-linger`. The token stays valid
 
 | Message | What to do |
 |---|---|
-| `not set up yet` | Run `agent-manager init` with the same settings |
+| `not set up yet` | Run `ai-agent-manager init` with the same settings |
 | `Bubblewrap is required and could not start` | Install Bubblewrap with your package manager. The app only looks in system folders like `/usr/bin`. If it's there, the rest of the message says what the system blocks |
-| `There is no Claude token yet` | Run `agent-manager init` and enter one |
-| `Failed to authenticate` | The token is wrong or expired. Get a new one and run `agent-manager init` |
+| `There is no Claude token yet` | Run `ai-agent-manager init` and enter one |
+| `Failed to authenticate` | The token is wrong or expired. Get a new one and run `ai-agent-manager init` |
 | `cannot listen on port` | Another program uses the port. Set `AGENT_MANAGER_PORT` |
 | `HOME is not set` | Start the app from a login session or as a service of your account |
 | `Commands do not work on this computer`, `Pages cannot be read on this computer`, `Documents cannot be read on this computer` | The rest of the message says why, for example that the systemd user services aren't running. The app tries again about every minute, so you don't need to restart it |
@@ -618,7 +618,7 @@ If only this app needed it, run `loginctl disable-linger`. The token stays valid
 | `less than 2 GB of free space`, `hardly any free space left` | Free space on the disks with the data folder and the agent's folders |
 | `is over its limit of 5 GB` | Let the agent delete something in its home or [remove what it installed](#undo-it) |
 | `already running with the data folder` | The app already runs as a service or in another terminal. Use that one or stop it |
-| `belongs to a newer version of Agent Manager` | A newer version changed the database. Install that version again. Nothing was changed |
+| `belongs to a newer version of AI Agent Manager` | A newer version changed the database. Install that version again. Nothing was changed |
 | `cannot copy the database before changing it`, `cannot change the database for this version` | The update changed nothing. The rest of the message says why, for example a full disk. Fix it and start the app again |
 | `This agent cannot be read` | The rest of the message says why. Fix the file at that path or archive the agent |
 | `the socket path … is too long` | Use a shorter data folder or `XDG_RUNTIME_DIR` |
