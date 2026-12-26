@@ -19,7 +19,7 @@ idna = "1"
 jiff = { version = "1", default-features = false, features = ["std"] }
 libc = "0.2"
 rmcp = { version = "3", default-features = false, features = ["server"] }
-rpassword = "7"
+rpassword = "8"
 rust-embed = { version = "8", features = ["mime-guess"] }
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 serde = { version = "1", features = ["derive"] }
