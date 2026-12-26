@@ -21,6 +21,7 @@ An agent can also run commands, work in your folders, read web pages, search and
 - [Safety](#safety)
 - [If something does not work](#if-something-does-not-work)
 - [Tests](#tests)
+- [License](#license)
 
 ## Requirements
 
@@ -647,3 +648,7 @@ MARKITDOWN_VENV=~/.local/share/markitdown cargo test --test documents -- --ignor
 # talks to the real Claude with your token, which counts toward your limits
 cargo test --test real_claude -- --ignored --test-threads=1
 ```
+
+## License
+
+[MIT](LICENSE)
