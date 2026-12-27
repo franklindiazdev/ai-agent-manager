@@ -16,7 +16,8 @@ const MAX_PAGE: u32 = 200;
 
 /// What `Note::from_row` reads.
 const COLUMNS: &str = "id, author, author_id,
-                       (SELECT name FROM agents WHERE agents.id = notes.author_id),
+                       ifnull((SELECT name FROM agents WHERE agents.id = notes.author_id),
+                              deleted_author || ' (deleted)'),
                        body, mark, marked_by, marked_at, created_at";
 /// The time now, as it is stored.
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')";
@@ -26,8 +27,9 @@ pub struct Note {
     pub id: String,
     /// `agent` or `operator`.
     pub author: String,
-    /// Which agent it was. Nothing for the operator.
+    /// Which agent it was. Nothing for the operator, and for an agent that was deleted.
     pub author_id: Option<String>,
+    /// For an agent that was deleted, it says so.
     pub author_name: Option<String>,
     pub body: String,
     pub mark: Option<Mark>,

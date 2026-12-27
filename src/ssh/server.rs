@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use ssh_key::public::KeyData;
 use ssh_key::{Algorithm, HashAlg, PublicKey};
 
-use crate::access::{ascii_name, is_address, parse_port};
+use crate::access::{ascii_name, is_address, parse_port, with_port};
 use crate::words::quoted;
 
 use super::SshError;
@@ -48,7 +48,11 @@ impl Login {
         let at = before_path.rfind('@').or_else(|| text.rfind('@'));
         let at = at.ok_or_else(incomplete)?;
         let (user, server) = (&text[..at], &text[at + 1..]);
-        if user.is_empty() || server.is_empty() {
+        // As in `github.com:me/a@b.git`, where all of this is an address without a user.
+        let is_repository = user
+            .split_once(':')
+            .is_some_and(|(_, path)| path.contains('/'));
+        if user.is_empty() || server.is_empty() || is_repository {
             return Err(incomplete());
         }
         // `ssh` would take a name with a hyphen at the start for an option.
@@ -81,8 +85,7 @@ impl fmt::Display for Login {
         let (user, host) = (&self.user, &self.host);
         match self.port {
             SSH_PORT => write!(f, "{user}@{host}"),
-            port if host.contains(':') => write!(f, "{user}@[{host}]:{port}"),
-            port => write!(f, "{user}@{host}:{port}"),
+            port => write!(f, "{user}@{}", with_port(host, port)),
         }
     }
 }
@@ -283,11 +286,40 @@ mod tests {
                 "git@example.com",
             ),
             (
+                "ssh://git@example.com/me/a@b.git",
+                "git",
+                "example.com",
+                22,
+                "git@example.com",
+            ),
+            (
                 "me@corp.com@example.com.",
                 "me@corp.com",
                 "example.com",
                 22,
                 "me@corp.com@example.com",
+            ),
+            // Only a colon and then a slash make it the address of a repository.
+            (
+                "corp:me@example.com",
+                "corp:me",
+                "example.com",
+                22,
+                "corp:me@example.com",
+            ),
+            (
+                "corp/me@example.com",
+                "corp/me",
+                "example.com",
+                22,
+                "corp/me@example.com",
+            ),
+            (
+                "corp/me:x@example.com",
+                "corp/me:x",
+                "example.com",
+                22,
+                "corp/me:x@example.com",
             ),
         ] {
             let login = Login::parse(text).unwrap();
@@ -308,6 +340,9 @@ mod tests {
             ("example.com", WRITE),
             ("@example.com", WRITE),
             ("me@", WRITE),
+            // The `@` is in the path of the repository.
+            ("github.com:me/a@b.git", WRITE),
+            ("github.com:a/b/c@d.example", WRITE),
             (
                 "me@server",
                 "server has no dot. Write the whole name of the server, such as example.com.",

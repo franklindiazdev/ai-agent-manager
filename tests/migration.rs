@@ -141,6 +141,31 @@ fn fifth_version() -> TempDir {
     tmp
 }
 
+/// A data folder of the version before agents could be deleted. An archived agent has
+/// something in General and in its own section.
+fn sixth_version() -> TempDir {
+    let tmp = fifth_version();
+    let c = Connection::open(database(&tmp)).unwrap();
+    c.execute_batch(include_str!("../src/migrations/006.sql"))
+        .unwrap();
+    c.pragma_update(None, "user_version", 6).unwrap();
+    c.execute_batch(
+        "INSERT INTO notes VALUES
+             ('n2', NULL, 'agent', 'a2', 'Seven.', '2026-12-24T00:00:02Z', NULL, NULL, NULL),
+             ('n1', NULL, 'operator', NULL, 'Eight.', '2026-12-24T00:00:02Z', 'wrong', 'operator',
+              '2026-12-25T00:00:03Z');
+         INSERT INTO files VALUES
+             ('f2', NULL, 'Plan.md', 'plan.md', 'c2', 'text', 4, 0, 'agent', 'a2',
+              '2026-12-26T00:00:00.000Z', NULL, NULL),
+             ('f1', 'a2', 'scan.pdf', 'scan.pdf', 'c1', 'pdf', 9, 0, 'operator', NULL,
+              '2026-12-26T00:00:00.001Z', 'failed', 'It is damaged.'),
+             ('f3', 'a1', 'key', 'key', 'c3', 'other', 7, 1, 'agent', 'a1',
+              '2026-12-26T00:00:00.002Z', NULL, NULL);",
+    )
+    .unwrap();
+    tmp
+}
+
 fn number(path: &Path, sql: &str) -> i64 {
     let c = Connection::open(path).unwrap();
     c.query_row(sql, [], |row| row.get(0)).unwrap()
@@ -296,7 +321,7 @@ async fn an_agent_from_before_the_update_may_use_nothing() {
     let app = app(Db::open(&database(&tmp)).unwrap(), &tmp);
 
     assert_eq!(content(&database(&tmp)), before);
-    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 7);
     for (id, work_dir) in [("a1", "home/Agents/helper"), ("a2", "home/Agents/old")] {
         let access = access::get(&app, id).await.unwrap();
         let expected = json!({
@@ -427,11 +452,57 @@ fn a_step_from_before_the_update_has_used_no_key() {
 
     drop(Db::open(&database(&tmp)).unwrap());
 
-    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 7);
     let unused = "SELECT count(*) FROM steps WHERE id = 's1' AND ssh = '[]'";
     assert_eq!(number(&database(&tmp), unused), 1);
     let copy = tmp.path().join("backups/before-006.db");
     assert_eq!(number(&copy, "PRAGMA user_version"), 5);
+}
+
+/// The tables are built again for the authors that are deleted.
+#[test]
+fn notes_and_files_stay_the_same_once_agents_can_be_deleted() {
+    let tmp = sixth_version();
+    let rows = |path: &Path| {
+        let c = Connection::open(path).unwrap();
+        let mut rows: Vec<String> = Vec::new();
+        for (table, columns) in [
+            (
+                "notes",
+                "id, agent_id, author, author_id, body, created_at, mark, marked_by, marked_at",
+            ),
+            (
+                "files",
+                "id, agent_id, name, name_key, content_id, kind, size, secret, author, author_id, \
+                 saved_at, converted, problem",
+            ),
+        ] {
+            let columns: Vec<String> = columns
+                .split(", ")
+                .map(|it| format!("quote({it})"))
+                .collect();
+            let sql = format!(
+                "SELECT rowid || ' ' || {} FROM {table} ORDER BY rowid",
+                columns.join(" || ' ' || ")
+            );
+            let mut statement = c.prepare(&sql).unwrap();
+            let found = statement.query_map([], |row| row.get(0)).unwrap();
+            rows.extend(found.map(Result::unwrap));
+        }
+        rows
+    };
+    let before = rows(&database(&tmp));
+    assert_eq!(before.len(), 69);
+
+    drop(Db::open(&database(&tmp)).unwrap());
+
+    assert_eq!(rows(&database(&tmp)), before);
+    let indexes = "SELECT count(*) FROM sqlite_schema
+                   WHERE name IN ('notes_of_section', 'files_by_name') AND type = 'index'";
+    assert_eq!(number(&database(&tmp), indexes), 2);
+    let copy = tmp.path().join("backups/before-007.db");
+    assert_eq!(number(&copy, "PRAGMA user_version"), 6);
+    assert_eq!(rows(&copy), before);
 }
 
 #[test]
@@ -510,5 +581,5 @@ fn no_copy_means_no_change() {
     std::fs::remove_file(tmp.path().join("backups")).unwrap();
     Db::open(&database(&tmp)).unwrap();
     assert_first_version(&copy(&tmp));
-    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 7);
 }

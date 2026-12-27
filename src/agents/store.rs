@@ -100,6 +100,9 @@ pub enum AgentError {
         role: Result<Box<RoleFields>, RoleError>,
     },
     Archived,
+    NotArchived,
+    /// It is archived, but a reply or a command of it has not ended yet.
+    Busy,
     Role(RoleError),
     /// What it was to be allowed.
     Access(AccessError),
@@ -132,6 +135,8 @@ impl fmt::Display for AgentError {
                 "The file was changed outside the app. Compare the texts and save again.",
             ),
             Self::Archived => f.write_str("Restore this agent before editing it."),
+            Self::NotArchived => f.write_str("Archive this agent before deleting it."),
+            Self::Busy => f.write_str("This agent is still stopping. Try again in a moment."),
             Self::Role(error) => error.fmt(f),
             Self::Access(error) => error.fmt(f),
             Self::AccessChanged => f.write_str(
@@ -170,12 +175,12 @@ impl From<anyhow::Error> for AgentError {
 }
 
 /// An agent as the database has it.
-struct Stored {
+pub(super) struct Stored {
     id: String,
-    name: String,
+    pub(super) name: String,
     role_text: String,
     role_hash: String,
-    state: String,
+    pub(super) state: String,
 }
 
 const SELECT: &str = "SELECT id, name, role_text, role_hash, state FROM agents";
@@ -235,7 +240,7 @@ impl Stored {
 }
 
 /// Runs `f` with the database and the agents folder.
-async fn run<T: Send + 'static>(
+pub(super) async fn run<T: Send + 'static>(
     app: &App,
     f: impl FnOnce(&mut Connection, &Path) -> Result<T, AgentError> + Send + 'static,
 ) -> Result<T, AgentError> {
@@ -539,7 +544,7 @@ pub async fn role_for_turn(app: &App, id: &str) -> Result<RoleFile, AgentError> 
     .await
 }
 
-fn find(c: &Connection, id: &str) -> Result<Stored, AgentError> {
+pub(super) fn find(c: &Connection, id: &str) -> Result<Stored, AgentError> {
     c.query_row(&format!("{SELECT} WHERE id = ?1"), [id], Stored::from_row)
         .optional()?
         .ok_or(AgentError::NotFound)
@@ -592,11 +597,11 @@ fn parse_own(text: &str, name: &str) -> Result<RoleFile, RoleError> {
 }
 
 /// Only for a name that `RoleFile` has validated.
-fn file_path(dir: &Path, name: &str) -> PathBuf {
+pub(super) fn file_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{name}.md"))
 }
 
-fn io_error(path: &Path, error: io::Error) -> AgentError {
+pub(super) fn io_error(path: &Path, error: io::Error) -> AgentError {
     AgentError::Io(format!("{}: {error}", path.display()))
 }
 

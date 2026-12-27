@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { accessQuery } from '../access.ts'
 import type { Agent } from '../agents.ts'
 import { api } from '../api.ts'
 import { fetchAgain } from '../events.ts'
-import { dropSent, useKept } from '../kept.ts'
+import { dropSent, keep, useKept } from '../kept.ts'
 import { useRequest } from '../request.ts'
 import { type Ssh, sshQuery } from '../ssh.ts'
 import { visible } from '../steps.ts'
@@ -38,11 +38,18 @@ export function SshPart({ agent }: { agent: Agent }) {
     'delete',
     () => api<Ssh>('DELETE', `/api/agents/${agent.id}/ssh/key`),
     () => {
+      // Its field goes with the key, and the browser would ask before each reload.
+      keep(keyOfTypedServer(agent))
       // The question that had the focus is about to go.
       if (part.current?.contains(document.activeElement)) heading.current?.focus()
       setLast('deleted')
     },
   )
+  /** Whether the operator has not gone on to something else on the page. */
+  const isHere = () => {
+    const { activeElement } = document
+    return activeElement === document.body || !!part.current?.contains(activeElement)
+  }
   if (archived && !error && !ssh?.public_key && last !== 'deleted') return null
 
   const deletion = () => {
@@ -88,7 +95,11 @@ export function SshPart({ agent }: { agent: Agent }) {
       {ssh &&
         (ssh.public_key ? (
           <>
-            <PublicKey agent={agent} line={ssh.public_key} autoFocus={last === 'made'} />
+            <PublicKey
+              agent={agent}
+              line={ssh.public_key}
+              takesFocus={() => last === 'made' && isHere()}
+            />
             <Servers agent={agent} servers={ssh.servers} />
             {deletion()}
           </>
@@ -141,14 +152,19 @@ function MakeKey({ agent, onMake }: { agent: Agent; onMake: () => void }) {
 function PublicKey({
   agent,
   line,
-  autoFocus,
+  takesFocus,
 }: {
   agent: Agent
   line: string
   /** After the key was made here, when the button that had the focus is gone. */
-  autoFocus: boolean
+  takesFocus: () => boolean
 }) {
   const hintId = useId()
+  const field = useRef<HTMLTextAreaElement>(null)
+  // Not before the button is gone: only then it shows where the focus is.
+  useEffect(() => {
+    if (takesFocus()) field.current?.focus()
+  }, [])
   const archived = agent.state === 'archived'
   const [copied, setCopied] = useState<boolean>()
   // Missing on a page without HTTPS that is not on this computer.
@@ -159,7 +175,7 @@ function PublicKey({
         aria-label="Public key"
         aria-describedby={archived ? undefined : hintId}
         readOnly
-        autoFocus={autoFocus}
+        ref={field}
         rows={2}
         className={`${FIELD_LOOK} field-sizing-content font-mono text-sm break-all`}
         value={line}
@@ -269,8 +285,13 @@ function Row({ agent, server }: { agent: Agent; server: Ssh['servers'][number] }
   )
 }
 
+/** What the operator has typed for a new server and not sent yet. */
+export function keyOfTypedServer(agent: Agent) {
+  return `typed/ssh/${agent.id}`
+}
+
 function NewServer({ agent }: { agent: Agent }) {
-  const textKey = `typed/ssh/${agent.id}`
+  const textKey = keyOfTypedServer(agent)
   const [text = '', keepText] = useKept<string>(textKey)
   const add = useSshRequest(
     agent,

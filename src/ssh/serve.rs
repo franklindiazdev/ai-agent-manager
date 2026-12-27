@@ -24,6 +24,8 @@ const MAX_CONNECTIONS: usize = 4;
 const MAX_MESSAGE_BYTES: u32 = 256 * 1024;
 /// For all connections of a command together.
 const MAX_REQUESTS: usize = 100;
+/// The same for requests for the list. Each one reads the database.
+const MAX_LISTS: usize = 1000;
 
 /// Where the SSH agent of a command gets what it needs.
 pub trait Keeper: Send + Sync + 'static {
@@ -61,6 +63,7 @@ pub struct Agent {
     /// None once the command is over.
     uses: Mutex<Option<Vec<Use>>>,
     requests: AtomicUsize,
+    lists: AtomicUsize,
     has_logged: AtomicBool,
 }
 
@@ -73,6 +76,7 @@ impl Agent {
             known_hosts: known_hosts(servers),
             uses: Mutex::new(Some(Vec::new())),
             requests: AtomicUsize::new(0),
+            lists: AtomicUsize::new(0),
             has_logged: AtomicBool::new(false),
         }
     }
@@ -125,6 +129,11 @@ impl Agent {
     }
 
     async fn list(&self) -> Option<Vec<u8>> {
+        if self.lists.fetch_add(1, Ordering::Relaxed) >= MAX_LISTS {
+            let reason = format!("more than {MAX_LISTS} list requests in one command");
+            self.remember(Use::refused(None, reason));
+            return None;
+        }
         let grant = self.grant().await.ok()?;
         list_answer(grant.as_ref().map(|grant| &grant.key.public)).ok()
     }

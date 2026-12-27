@@ -12,7 +12,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use ai_agent_manager::commands::{self, Program, browser, run};
-use ai_agent_manager::sandbox::{Gate, Reach};
+use ai_agent_manager::sandbox::{Gate, Reach, Visit};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::process::Command;
@@ -422,6 +422,33 @@ time.sleep(60)' > /dev/null 2>&1";
         let runs = &agent.config.runtime_dir;
         assert_goes("the folder", || fs::read_dir(runs).unwrap().count() > 0).await;
     }
+}
+
+/// Its name was already told to the name service, so the operator has to see it.
+#[tokio::test]
+async fn a_site_is_named_if_the_command_ends_while_it_is_looked_up() {
+    let agent = Agent::new();
+    let mut job = agent.job(
+        "exec 3<> /dev/tcp/127.0.0.1/3128
+         printf 'CONNECT shop.example:443 HTTP/1.1\\r\\n\\r\\n' >&3
+         until [ -e asked ]; do sleep 0.01; done",
+    );
+    let asked = agent.work_dir.join("asked");
+    let lookup = move |_: &str, _| {
+        fs::write(&asked, "").unwrap();
+        Vec::new()
+    };
+    let gate = Gate::with_lookup(Reach::Public, Vec::new(), lookup);
+    job.gate = Some(gate.answering_after(10 * PATIENCE));
+
+    let finished = agent.finish(job).await;
+
+    assert_eq!(finished.exit_code, Some(0), "{finished:?}");
+    let visit = Visit {
+        target: "shop.example".to_owned(),
+        refused: Some("no answer before the end".to_owned()),
+    };
+    assert_eq!(finished.visits, [visit]);
 }
 
 /// The tool for pages has tests of its own.

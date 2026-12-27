@@ -417,10 +417,11 @@ impl Place {
 }
 
 /// How an agent is called for others. One can have the name `operator`, too, and what it
-/// says must not count as said by the operator. No name has a space.
+/// says must not count as said by the operator. Nor after it was deleted, which is behind
+/// the name then. No name has a space.
 fn author(author: &str, name: Option<String>) -> String {
     match name {
-        Some(name) if name == "operator" => "agent operator".to_owned(),
+        Some(name) if name.split(' ').next() == Some("operator") => format!("agent {name}"),
         Some(name) => name,
         None => author.to_owned(),
     }

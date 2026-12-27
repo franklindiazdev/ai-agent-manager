@@ -149,7 +149,9 @@ function Row({
   const aboutId = useId()
 
   /** How it is now. There is a form for it from the click until it is marked. */
-  const [now, keepNow] = useKept<string>(`typed/notes/now/${id}`)
+  const [now, keepNow] = useKept<string>(
+    `typed/notes/${sectionKey(section)}/now/${id}`,
+  )
   const [asking, setAsking] = useState(false)
   /** What gets the focus when it appears, because the button that has it goes. */
   const [next, setNext] = useState<'now' | 'outdated' | 'toggle' | 'question' | 'delete'>()

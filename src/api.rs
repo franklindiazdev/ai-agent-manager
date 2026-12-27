@@ -25,6 +25,7 @@ use tokio::time::{Interval, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::access::{self, Access, AccessError, Folder, Internet, Shown, Site};
+use crate::agents::delete;
 use crate::agents::draft::{self, Draft, DraftError, Drafts};
 use crate::agents::role_file::{RoleFile, content_hash};
 use crate::agents::store::{self, Agent, AgentEdit, AgentError, Importable};
@@ -149,7 +150,7 @@ fn routes(app: App, every: Duration) -> Router {
         .route("/api/agents/importable", get(importable_agents))
         .route("/api/agents/import", post(import_agent))
         .route("/api/agents/draft", post(draft_agent))
-        .route("/api/agents/{id}", put(update_agent))
+        .route("/api/agents/{id}", put(update_agent).delete(delete_agent))
         .route("/api/agents/{id}/archive", post(archive_agent))
         .route("/api/agents/{id}/restore", post(restore_agent))
         .route("/api/agents/{id}/access", get(get_access).put(set_access))
@@ -328,6 +329,8 @@ impl IntoResponse for AgentError {
             AgentError::NameTaken(_) => (StatusCode::CONFLICT, "name_taken"),
             AgentError::ChangedOutside { .. } => (StatusCode::CONFLICT, "changed_outside"),
             AgentError::Archived => (StatusCode::CONFLICT, "archived"),
+            AgentError::NotArchived => (StatusCode::CONFLICT, "not_archived"),
+            AgentError::Busy => (StatusCode::CONFLICT, "busy"),
             AgentError::Role(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_role"),
             AgentError::Access(_) => (StatusCode::UNPROCESSABLE_ENTITY, "invalid_access"),
             AgentError::AccessChanged => (StatusCode::CONFLICT, "access_changed"),
@@ -487,6 +490,27 @@ async fn restore_agent(
     Path(id): Path<String>,
 ) -> Result<Json<Agent>, AgentError> {
     store::set_archived(&app, &id, false).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct Deletion {
+    /// Whether the file in the agents folder goes too.
+    #[serde(default)]
+    file: bool,
+}
+
+async fn delete_agent(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    deletion: Result<Query<Deletion>, QueryRejection>,
+) -> Result<StatusCode, Response> {
+    let Query(Deletion { file }) = deletion.map_err(|_| {
+        let message = "Say with `file` whether the file goes too: true or false.";
+        ApiError::new(StatusCode::BAD_REQUEST, "bad_request", message).into_response()
+    })?;
+    let deleted = delete::delete(&app, &id, file).await;
+    deleted.map_err(IntoResponse::into_response)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `Access` as a request has it.

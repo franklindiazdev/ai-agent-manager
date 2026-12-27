@@ -2,9 +2,9 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * What must outlive a page: text that the operator has typed and not sent yet,
- * the requests of `request.ts`, the uploads of `uploads.ts`, and which steps of a
- * chat are open. It is still there after a new login or a look at another page, and
- * gone after a logout or a reload.
+ * the requests of `request.ts`, the uploads of `uploads.ts`, which steps of a chat
+ * are open, and the name of an agent that was just deleted. It is still there after
+ * a new login or a look at another page, and gone after a logout or a reload.
  *
  * Text of the operator has a key that begins with `typed/`, and nothing else
  * has. While there is some, or anything under a key that begins with `unfinished/`,
@@ -44,6 +44,18 @@ export function dropSent(key: string, sent: string) {
   const now = getKept<string>(key) ?? ''
   const rest = now.slice(sent.length)
   if (now.startsWith(sent) && /^(\s|$)/.test(rest)) keep(key, rest.trimStart() || undefined)
+}
+
+/**
+ * Drops all that belongs to an agent that is gone, because no page shows it any more. Not
+ * its requests: they end by themselves, and one of them may have deleted it.
+ */
+export function forgetAgent(id: string) {
+  for (const key of [...kept.keys()]) {
+    const parts = key.split('/')
+    if (parts[0] !== 'request' && parts.includes(id)) kept.delete(key)
+  }
+  notify()
 }
 
 export function forgetKept() {

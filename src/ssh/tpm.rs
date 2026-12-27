@@ -37,6 +37,9 @@ use super::Blobs;
 const PARENT_ATTRIBUTES: u32 = 0x0003_0472;
 /// For the key of an agent: it only signs, and never leaves the TPM.
 const KEY_ATTRIBUTES: u32 = 0x0004_0472;
+const SHA256: TpmsSchemeHash = TpmsSchemeHash {
+    hash_alg: TpmAlgId::Sha256,
+};
 
 /// The size of a number on P-256.
 const NUMBER_BYTES: usize = 32;
@@ -109,7 +112,7 @@ pub fn make_key(device: &Path) -> Result<(KeyData, Blobs), TpmError> {
         let answer = tpm.run(&TpmCreateCommand {
             handles: [parent],
             in_sensitive: Default::default(),
-            in_public,
+            in_public: in_public.clone(),
             outside_info: Default::default(),
             creation_pcr: Default::default(),
         })?;
@@ -124,6 +127,15 @@ pub fn make_key(device: &Path) -> Result<(KeyData, Blobs), TpmError> {
             private: private.as_bytes().to_vec(),
         };
         let (public, _) = Tpm2bPublic::unmarshal(&blobs.public).map_err(no_sense)?;
+        // Only the point is for the TPM to choose. What the key may be used for, and that it
+        // never leaves the TPM, is in the rest.
+        let expected = TpmtPublic {
+            unique: public.inner.unique.clone(),
+            ..in_public.inner
+        };
+        if public.inner != expected {
+            return Err(no_sense(()));
+        }
         let TpmuPublicId::Ecc(point) = public.inner.unique else {
             return Err(no_sense(()));
         };
@@ -172,10 +184,6 @@ pub fn sign(device: &Path, blobs: &Blobs, data: &[u8]) -> Result<Signature, TpmE
         })
     })
 }
-
-const SHA256: TpmsSchemeHash = TpmsSchemeHash {
-    hash_alg: TpmAlgId::Sha256,
-};
 
 /// What a new key on P-256 has to be like.
 fn template(

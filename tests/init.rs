@@ -342,6 +342,7 @@ fn init_does_not_change_the_database_under_a_running_older_app() {
              DROP TABLE removed_contents;
              DROP TABLE ssh_servers;
              DROP TABLE ssh_keys;
+             DROP TABLE removed_agents;
              DROP INDEX messages_of_conversation;
              ALTER TABLE conversations DROP COLUMN title;
              PRAGMA user_version = 2;",

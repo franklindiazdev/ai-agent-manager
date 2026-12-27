@@ -281,7 +281,7 @@ fn problem(finished: &Finished) -> String {
 
 /// What the commands of an agent see as `/home/agent`.
 pub fn home(config: &Config, agent_id: &str) -> PathBuf {
-    config.data_dir.join("agents").join(agent_id).join("home")
+    config.agent_dir(agent_id).join("home")
 }
 
 /// The space that everything in the home of an agent takes, or what can be counted of it
@@ -300,18 +300,32 @@ pub fn home_size(config: &Config, agent_id: &str, stop: &CancellationToken) -> a
 pub fn empty_home(config: &Config, agent_id: &str) -> anyhow::Result<bool> {
     let home = home(config, agent_id);
     let failed = || format!("cannot remove {}", home.display());
-    let agent = match File::open(above(&home)) {
-        // No command has ever run.
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(true),
-        agent => agent.with_context(failed)?,
+    let Some(_kept) = keep_out(&home).with_context(failed)? else {
+        return Ok(false);
     };
-    match agent.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Ok(false),
-        Err(TryLockError::Error(error)) => return Err(error).with_context(failed),
-    }
     run_folder::remove(&home).with_context(failed)?;
     Ok(true)
+}
+
+/// Whether a command of the agent has not ended yet.
+pub(crate) fn is_home_in_use(config: &Config, agent_id: &str) -> anyhow::Result<bool> {
+    let home = home(config, agent_id);
+    let kept = keep_out(&home).with_context(|| format!("cannot look at {}", home.display()))?;
+    Ok(kept.is_none())
+}
+
+/// Keeps commands away from a home until what it returns is dropped. Nothing if one uses it.
+fn keep_out(home: &Path) -> io::Result<Option<Option<File>>> {
+    let agent = match File::open(above(home)) {
+        // No command has ever run.
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Some(None)),
+        agent => agent?,
+    };
+    match agent.try_lock() {
+        Ok(()) => Ok(Some(Some(agent))),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 fn above(home: &Path) -> &Path {

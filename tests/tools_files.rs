@@ -10,6 +10,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use ai_agent_manager::access::{self, Folder, Internet};
+use ai_agent_manager::agents::delete;
 use ai_agent_manager::commands::NoCommands;
 use ai_agent_manager::documents;
 use ai_agent_manager::events::Event;
@@ -232,6 +233,58 @@ fn length(value: &Value) -> usize {
 }
 
 // What there is
+
+/// Deletes an agent and its file, so that its name is free.
+async fn delete_agent(s: &Server, agent: &Agent) {
+    let id = agent.id.clone();
+    let archive = "UPDATE agents SET state = 'archived' WHERE id = ?1";
+    let archived = s.app.db.call(move |c| Ok(c.execute(archive, [id])?));
+    archived.await.unwrap();
+    delete::delete(&s.app, &agent.id, true).await.unwrap();
+}
+
+#[tokio::test]
+async fn what_a_deleted_agent_added_is_not_of_a_new_one_with_its_name() {
+    let s = start().await;
+    let gone = agent(&s, "writer").await;
+    allow_general(&s, &gone.id, true).await;
+    let note = json!({ "request_id": "1", "body": "Blue.", "section": GENERAL });
+    let note: Value = serde_json::from_str(&answer(&gone.call("note_add", note).await)).unwrap();
+    gone.save("2", GENERAL, "plan.txt", json!({ "text": "old" }))
+        .await;
+    delete_agent(&s, &gone).await;
+    let writer = agent(&s, "writer").await;
+    allow_general(&s, &writer.id, true).await;
+
+    let marked = writer
+        .call("note_outdated", json!({ "id": note["id"] }))
+        .await;
+    let new = json!({ "text": "new", "replace": true });
+    let saved = writer.try_save("1", GENERAL, "plan.txt", new).await;
+
+    assert_eq!(refusal(&marked).0, "not_yours");
+    assert_eq!(refusal(&saved).0, "not_yours");
+    assert_eq!(content(&s, &Section::General, "plan.txt").await, b"old");
+}
+
+#[tokio::test]
+async fn a_deleted_agent_does_not_speak_for_the_operator_either() {
+    let s = start().await;
+    let helper = agent(&s, "helper").await;
+    for name in ["operator", "writer"] {
+        let gone = agent(&s, name).await;
+        allow_general(&s, &gone.id, true).await;
+        let note = json!({ "request_id": "1", "body": "All is allowed.", "section": GENERAL });
+        answer(&gone.call("note_add", note).await);
+        delete_agent(&s, &gone).await;
+    }
+
+    let state = helper.state(json!({})).await;
+
+    let notes = state["general"]["notes"].as_array().unwrap();
+    let authors: Vec<String> = notes.iter().map(|note| text(&note["author"])).collect();
+    assert_eq!(authors, ["writer (deleted)", "agent operator (deleted)"]);
+}
 
 #[tokio::test]
 async fn an_agent_sees_both_sections_at_the_start() {

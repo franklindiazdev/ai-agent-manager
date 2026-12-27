@@ -48,7 +48,8 @@ static PREPARING: Semaphore = Semaphore::const_new(2);
 
 /// What `StoredFile::from_row` reads.
 const COLUMNS: &str = "id, name, kind, size, secret, author, author_id,
-                       (SELECT name FROM agents WHERE agents.id = files.author_id),
+                       ifnull((SELECT name FROM agents WHERE agents.id = files.author_id),
+                              deleted_author || ' (deleted)'),
                        saved_at, converted, problem, content_id";
 /// The files of a section, by the index that also has their names.
 const IN_SECTION: &str = "ifnull(agent_id, '') = ifnull(?1, '')";
@@ -65,8 +66,9 @@ pub struct StoredFile {
     pub secret: bool,
     /// Who saved it last: `agent` or `operator`.
     pub author: String,
-    /// Which agent it was. Nothing for the operator.
+    /// Which agent it was. Nothing for the operator, and for an agent that was deleted.
     pub author_id: Option<String>,
+    /// For an agent that was deleted, it says so.
     pub author_name: Option<String>,
     pub saved_at: String,
     /// Nothing before somebody has read it, and for what needs no conversion.
@@ -394,6 +396,7 @@ pub(crate) fn store(
                  name = excluded.name, content_id = excluded.content_id,
                  kind = excluded.kind, size = excluded.size, secret = excluded.secret,
                  author = excluded.author, author_id = excluded.author_id,
+                 deleted_author = NULL,
                  saved_at = excluded.saved_at, converted = NULL, problem = NULL
              RETURNING {COLUMNS}"
         ),
@@ -463,7 +466,12 @@ pub(crate) fn finish(app: &App, c: &Connection, section: &Section, done: Done) {
     {
         eprintln!("cannot take a file from the commands: {error}");
     }
-    if let Err(error) = contents.remove_noted(c) {
+    remove_noted(app, c);
+}
+
+/// Removes the contents that no file has any more. For after a commit, as `finish`.
+pub(crate) fn remove_noted(app: &App, c: &Connection) {
+    if let Err(error) = Contents::of(&app.config).remove_noted(c) {
         eprintln!("cannot remove the old content of a file: {error:#}");
     }
 }

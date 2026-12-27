@@ -26,6 +26,7 @@ use tokio::time::sleep;
 
 use super::proxy::tunnel;
 use super::{CHANNEL_DIR, PROXY_ADDRESS, PROXY_SOCKET, exit_code, filter, new_session};
+use crate::access::with_port;
 
 /// The file with a [`Start`] in the channel folder.
 pub(crate) const START: &str = "start.json";
@@ -145,12 +146,8 @@ pub fn connect(host: &str, port: &str) -> anyhow::Result<net::UnixStream> {
         }
         stream => stream.context("cannot reach the proxy")?,
     };
-    // An IPv6 address, whose colons would look like one before a port.
-    let host = match host.contains(':') {
-        true => format!("[{host}]"),
-        false => host.to_owned(),
-    };
-    write!(stream, "CONNECT {host}:{port} HTTP/1.1\r\n\r\n")?;
+    let target = with_port(host, port);
+    write!(stream, "CONNECT {target} HTTP/1.1\r\n\r\n")?;
     // One by one, because what comes after the head is already from the server.
     let mut head = Vec::new();
     while !head.ends_with(b"\r\n\r\n") {

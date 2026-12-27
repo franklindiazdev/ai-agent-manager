@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -19,12 +19,14 @@ import {
   toFields,
   toForm,
 } from '../components/AgentFields.tsx'
+import { DeletePart } from '../components/DeletePart.tsx'
 import { InstalledPart } from '../components/InstalledPart.tsx'
 import { RoleConflict } from '../components/RoleConflict.tsx'
-import { SshPart } from '../components/SshPart.tsx'
+import { SshPart, keyOfTypedServer } from '../components/SshPart.tsx'
 import { Button, Notice, Problem } from '../components/ui.tsx'
 import { getKept, useKept } from '../kept.ts'
 import { useRequest } from '../request.ts'
+import { sshQuery } from '../ssh.ts'
 
 /** What the operator has changed in the form and not saved yet. */
 type Edits = FormFields & Pick<AgentEdit, 'seen_hash'>
@@ -168,7 +170,10 @@ function Archive({ agent }: { agent: Agent }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Archive this agent</h2>
-      <p>The agent stops here. Its file stays in ~/.claude/agents.</p>
+      <p>
+        The agent stops here. Its file stays in ~/.claude/agents. After that, you can also delete
+        it.
+      </p>
       <StateButton agent={agent} action="archive">
         Archive agent
       </StateButton>
@@ -210,11 +215,15 @@ function typedSince(
 function Archived({ agent }: { agent: Agent }) {
   const [edits] = useKept<Edits>(keyOfEdits(agent))
   const [accessEdits] = useKept<AccessEdits>(keyOfAccessEdits(agent))
+  const [server = ''] = useKept<string>(keyOfTypedServer(agent))
+  const { data: ssh } = useQuery(sshQuery(agent.id))
+  // Without a key, there is no field for the server after a restore either.
+  const unsaved = edits || accessEdits || (server.trim() && ssh?.public_key)
   return (
     <div className="max-w-3xl space-y-6">
       <Notice>
         <p>This agent is archived. Restore it to use or edit it.</p>
-        {(edits || accessEdits) && <p>Your unsaved changes are kept until then.</p>}
+        {unsaved && <p>Your unsaved changes are kept until then.</p>}
       </Notice>
       <StateButton agent={agent} action="restore">
         Restore agent
@@ -229,6 +238,7 @@ function Archived({ agent }: { agent: Agent }) {
       <SshPart agent={agent} />
       {/* Also without a readable file: it still takes the space. */}
       <InstalledPart agent={agent} />
+      <DeletePart agent={agent} />
     </div>
   )
 }

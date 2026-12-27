@@ -248,6 +248,8 @@ async fn the_key_is_unused_after_the_time_limit_of_a_command() {
     let finished = agent.finish(job).await;
 
     assert!(matches!(finished.limit, Some(Limit::Time(_))));
+    // Otherwise there was no connection that could have stayed.
+    assert!(agent.work_dir.join("connected").exists());
     assert_unused(&grant).await;
 }
 

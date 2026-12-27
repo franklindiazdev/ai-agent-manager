@@ -818,6 +818,42 @@ async fn limits_hold() {
     assert_eq!(fifth.answer().await, FAILURE);
 }
 
+/// Each of them reads the database.
+#[tokio::test]
+async fn the_list_is_given_1000_times() {
+    let own = new_key("ecdsa");
+    let host = new_key("ed25519");
+    let served = serve(&own, &[host.public_key()]);
+    let mut first = served.connect().await;
+    let mut second = served.connect_bound(&host).await;
+
+    // Those of other connections count as well.
+    for _ in 0..500 {
+        for client in [&mut first, &mut second] {
+            assert_eq!(client.ask(&[11]).await[0], 12);
+        }
+    }
+    assert_eq!(served.agent.uses(), []);
+    for client in [&mut first, &mut second] {
+        assert_eq!(client.ask(&[11]).await, FAILURE);
+    }
+    let too_many = || refused(None, "more than 1000 list requests in one command");
+    assert_eq!(served.agent.uses(), [too_many()]);
+
+    // They take nothing from the signatures.
+    let request = Request::new(&own, host.public_key(), "deploy").message();
+    for _ in 0..100 {
+        signature_in(&second.ask(&request).await);
+    }
+    assert_eq!(second.ask(&request).await, FAILURE);
+    let expected = [
+        too_many(),
+        worked(LOGIN),
+        refused(None, "more than 100 requests in one command"),
+    ];
+    assert_eq!(served.agent.uses(), expected);
+}
+
 #[tokio::test]
 async fn uses_are_kept_once_and_up_to_20() {
     let own = new_key("ecdsa");

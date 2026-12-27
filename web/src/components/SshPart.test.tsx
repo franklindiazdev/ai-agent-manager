@@ -1,10 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import type { Ssh } from '../ssh.ts'
 import {
   access,
   agent,
   answer,
+  asksBeforeLeaving,
   changes,
   hold,
   isBefore,
@@ -76,6 +77,25 @@ test('makes a key', async () => {
   part.getByRole('button', { name: 'Copy' })
   expect(part.queryByRole('button', { name: 'Make a key' })).toBeNull()
   expect(changes()).toEqual([{ route: `POST ${PATH}/key`, body: undefined }])
+})
+
+/** The TPM can take a while, and the operator goes on meanwhile. */
+test.each([
+  ['stays in another field', () => screen.getByLabelText('Description'), false],
+  ['comes to the line from this part', () => screen.getByRole('heading', { name: 'SSH key' }), true],
+])('the focus %s when the key is made', async (_, place, comes) => {
+  has()
+  const respond = hold(`POST ${PATH}/key`)
+  const user = show()
+  await user.click(await screen.findByRole('button', { name: 'Make a key' }))
+  await user.click(place())
+  expect(document.activeElement).toBe(place())
+
+  answer(`GET ${PATH}`, [200, ssh({ public_key: LINE })])
+  await respond([200, ssh({ public_key: LINE })])
+
+  const line = await findLine()
+  expect(document.activeElement).toBe(comes ? line : place())
 })
 
 test('copies the line, and says so only after that', async () => {
@@ -259,6 +279,29 @@ test('asks before the key is deleted', async () => {
   expect(changes()).toEqual([{ route: `DELETE ${PATH}/key`, body: undefined }])
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'SSH key' }))
   expect(screen.queryByRole('list', { name: 'Servers' })).toBeNull()
+})
+
+test.each([
+  ['an agent', agent()],
+  ['an archived agent', agent({ state: 'archived' })],
+])('drops an unsent server with the key of %s', async (_, shown) => {
+  const becomes = has({ public_key: LINE })
+  becomes(`DELETE ${PATH}/key`, { public_key: null, servers: [] })
+  answer('POST /api/agents/1/archive', [200, shown])
+  const user = show()
+  await findLine()
+  await user.type(field(), 'deploy@example')
+  if (shown.state === 'archived') await user.click(button('Archive agent'))
+  expect(asksBeforeLeaving()).toBe(true)
+
+  await user.click(await screen.findByRole('button', { name: 'Delete the key' }))
+  expect(asksBeforeLeaving()).toBe(true)
+  await user.click(button('Delete'))
+
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull())
+  // Its field is gone, so nobody could send or empty it any more.
+  expect(asksBeforeLeaving()).toBe(false)
+  expect(screen.queryByText('Your unsaved changes are kept until then.')).toBeNull()
 })
 
 test('says that commands are off', async () => {

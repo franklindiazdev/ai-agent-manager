@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use ai_agent_manager::agents;
 use ai_agent_manager::api::{App, router};
 use ai_agent_manager::auth;
 use ai_agent_manager::chat::{self, Chats};
@@ -257,6 +258,13 @@ async fn serve() -> anyhow::Result<()> {
     if let Err(error) = View::remove_leftovers(&app.config) {
         eprintln!("cannot remove what earlier commands had of files: {error:#}");
     }
+    // Not waited for, because it can be large, and nothing uses it.
+    let deleting = app.clone();
+    tokio::spawn(async move {
+        if let Err(error) = agents::delete::finish(&deleting).await {
+            eprintln!("cannot finish the deletion of an agent: {error:#}");
+        }
+    });
     tokio::spawn(commands::check_again(app.clone(), async |config| {
         commands::check(&config).await
     }));

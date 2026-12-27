@@ -11,11 +11,13 @@ import {
   hold,
   open,
   received,
+  ssh,
   streamOpens,
   streamSends,
   unreadable,
 } from '../testing.tsx'
 
+const DELETE_AGENT = 'Delete agent'
 const CHANGED = 'The file was changed outside the app. Compare the texts and save again.'
 
 function held(fields: Partial<Held> = {}) {
@@ -544,7 +546,10 @@ test('archives and restores, and does not edit an archived agent', async () => {
   answer('POST /api/agents/1/archive', [200, agent({ state: 'archived' })])
   answer('POST /api/agents/1/restore', [200, agent()])
   const user = open('/agents/1/settings')
-  await screen.findByText('The agent stops here. Its file stays in ~/.claude/agents.')
+  await screen.findByText(
+    'The agent stops here. Its file stays in ~/.claude/agents. After that, you can also delete it.',
+  )
+  expect(screen.queryByRole('button', { name: DELETE_AGENT })).toBeNull()
 
   await user.click(screen.getByRole('button', { name: 'Archive agent' }))
 
@@ -1504,7 +1509,11 @@ test('shows what an archived agent may use, without a form', async () => {
   })
   await screen.findByText('What this agent installed takes 512 bytes.')
   const buttons = within(screen.getByRole('main')).getAllByRole('button')
-  expect(buttons.map((button) => button.textContent)).toEqual(['Restore agent', REMOVE])
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    'Restore agent',
+    REMOVE,
+    DELETE_AGENT,
+  ])
 })
 
 test('says that unsaved changes of what an agent may use outlive its archiving', async () => {
@@ -1518,6 +1527,39 @@ test('says that unsaved changes of what an agent may use outlive its archiving',
   await screen.findByText('Your unsaved changes are kept until then.')
   // The stored values, and not the unsaved ones.
   expect((await findChoice('Commands', 'Off')).checked).toBe(true)
+})
+
+test('says that an unsent server for SSH outlives the archiving, if there is a key', async () => {
+  const kept = 'Your unsaved changes are kept until then.'
+  answer('GET /api/agents', [200, [agent()]])
+  answer('GET /api/agents/1/ssh', [200, ssh({ public_key: 'ecdsa-sha2-nistp256 AAAA' })])
+  answer('POST /api/agents/1/archive', [200, agent({ state: 'archived' })])
+  answer('POST /api/agents/1/restore', [200, agent()])
+  const user = open('/agents/1/settings')
+  const field = () => screen.findByRole('textbox', { name: 'Server' })
+  const archive = async () => {
+    await user.click(screen.getByRole('button', { name: 'Archive agent' }))
+    return screen.findByRole('button', { name: 'Restore agent' })
+  }
+  // The browser would not ask because of spaces either.
+  await user.type(await field(), ' ')
+  let restore = await archive()
+  expect(screen.queryByText(kept)).toBeNull()
+
+  await user.click(restore)
+  await user.type(await field(), 'deploy@example')
+  restore = await archive()
+  await screen.findByText(kept)
+
+  await user.click(restore)
+  expect(await field()).toHaveProperty('value', ' deploy@example')
+
+  // Somebody deletes the key elsewhere.
+  answer('GET /api/agents/1/ssh', [200, ssh()])
+  streamOpens()
+  await screen.findByRole('button', { name: 'Make a key' })
+  await archive()
+  expect(screen.queryByText(kept)).toBeNull()
 })
 
 test('says why what an agent may use is not there, and tries again', async () => {
@@ -1627,4 +1669,156 @@ test('says why what the agent installed could not be removed', async () => {
 
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   screen.getByText('What this agent installed takes 4.1 kB.')
+})
+
+/** The page of an archived agent, with the question whether to delete it. */
+async function asksToDelete(archived = agent({ state: 'archived' })) {
+  let agents = [archived, agent({ id: '2', name: 'helper' })]
+  answer('GET /api/agents', () => [200, agents])
+  const user = open('/agents/1/settings')
+  await user.click(await screen.findByRole('button', { name: DELETE_AGENT }))
+  const question = screen.getByRole('group', { name: /^Delete webmaster\?/ })
+  return {
+    user,
+    question: within(question),
+    /** The server has deleted it. */
+    goes: () => {
+      agents = agents.slice(1)
+    },
+  }
+}
+
+const WITH_FILE = 'Also delete ~/.claude/agents/webmaster.md'
+const ON_SERVERS = /delete its public line on your servers/
+
+test.each([
+  ['an archived agent', agent({ state: 'archived' })],
+  ['an archived agent without a readable file', unreadable({ state: 'archived' })],
+])('deletes %s after a question, and goes to the start page', async (_, archived) => {
+  const { user, question, goes } = await asksToDelete(archived)
+  answer('DELETE /api/agents/1?file=false', () => {
+    goes()
+    return [204]
+  })
+  question.getByText(
+    'Delete webmaster? Its notes, files, conversations, SSH key and installed programs go too. What it added to General stays. This cannot be undone.',
+  )
+  expect(question.getByRole('checkbox', { name: WITH_FILE })).toHaveProperty('checked', false)
+  expect(question.queryByText(ON_SERVERS)).toBeNull()
+  expect(changes()).toEqual([])
+
+  await user.click(question.getByRole('button', { name: 'Delete' }))
+
+  const said = await screen.findByText('webmaster was deleted.')
+  expect(document.activeElement).toBe(said)
+  expect(window.location.pathname).toBe('/')
+  expect(changes()).toEqual([{ route: 'DELETE /api/agents/1?file=false', body: undefined }])
+  screen.getByRole('link', { name: /^helper/ })
+  expect(screen.queryByRole('link', { name: /^webmaster/ })).toBeNull()
+
+  await user.click(screen.getByRole('link', { name: /^helper/ }))
+  expect(screen.queryByText('webmaster was deleted.')).toBeNull()
+
+  act(() => window.history.back())
+  await waitFor(() => expect(window.location.pathname).toBe('/'))
+  await screen.findByText('Choose an agent from the list, or create a new one.')
+  expect(screen.queryByText('webmaster was deleted.')).toBeNull()
+})
+
+test('deletes the file of an agent only if the operator wants it', async () => {
+  const { user, question, goes } = await asksToDelete(
+    agent({ state: 'archived', changed_outside: true }),
+  )
+  answer('DELETE /api/agents/1?file=true', () => {
+    goes()
+    return [204]
+  })
+  question.getByText('This file was changed outside the app.')
+
+  await user.click(question.getByRole('checkbox', { name: WITH_FILE }))
+  await user.click(question.getByRole('button', { name: 'Delete' }))
+
+  await screen.findByText('webmaster was deleted.')
+})
+
+test('reminds of the public line of an agent with an SSH key', async () => {
+  answer('GET /api/agents/1/ssh', [200, ssh({ public_key: 'ecdsa-sha2-nistp256 AAAA' })])
+
+  const { question } = await asksToDelete()
+
+  await question.findByText(ON_SERVERS)
+  expect(question.queryByText('This file was changed outside the app.')).toBeNull()
+})
+
+test('does not delete an agent without a yes', async () => {
+  const { user, question } = await asksToDelete()
+
+  await user.click(question.getByRole('button', { name: 'Cancel' }))
+
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: DELETE_AGENT }))
+  expect(changes()).toEqual([])
+})
+
+test('says why an agent was not deleted, and tries again with the same choice', async () => {
+  const { user, question, goes } = await asksToDelete()
+  const message = 'This agent is still stopping. Try again in a moment.'
+  const answers: [number, unknown?][] = [[409, { code: 'busy', message }], [204]]
+  answer('DELETE /api/agents/1?file=true', () => {
+    const next = answers.shift()!
+    if (next[0] === 204) goes()
+    return next
+  })
+  await user.click(question.getByRole('checkbox', { name: WITH_FILE }))
+  await user.click(question.getByRole('button', { name: 'Delete' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(message)
+
+  // Also after a look at another page.
+  const tabs = within(screen.getByRole('navigation', { name: 'webmaster' }))
+  await user.click(tabs.getByRole('link', { name: 'Notes' }))
+  await user.click(tabs.getByRole('link', { name: 'Settings' }))
+  await user.click(await screen.findByRole('button', { name: DELETE_AGENT }))
+  await user.click(screen.getByRole('checkbox', { name: WITH_FILE }))
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+  await screen.findByText('webmaster was deleted.')
+})
+
+test('takes an agent that somebody else has deleted for deleted', async () => {
+  const { user, question, goes } = await asksToDelete()
+  answer('DELETE /api/agents/1?file=false', () => {
+    goes()
+    return [404, { code: 'not_found', message: 'There is no such agent.' }]
+  })
+
+  await user.click(question.getByRole('button', { name: 'Delete' }))
+
+  await screen.findByText('webmaster was deleted.')
+})
+
+test('goes to the start page also if the list is without the agent before the answer', async () => {
+  const { user, question, goes } = await asksToDelete()
+  const respond = hold('DELETE /api/agents/1?file=false')
+  await user.click(question.getByRole('button', { name: 'Delete' }))
+  goes()
+  streamSends({ type: 'agent.changed', agent_id: '1' })
+  await screen.findByText('There is no such agent.')
+
+  await respond([204])
+
+  await screen.findByText('webmaster was deleted.')
+  expect(window.location.pathname).toBe('/')
+})
+
+test('drops what was typed for an agent that is deleted elsewhere', async () => {
+  let agents = [agent(), agent({ id: '2', name: 'helper' })]
+  answer('GET /api/agents', () => [200, agents])
+  const user = open('/agents/1/settings')
+  await user.type(await screen.findByLabelText('Role'), 'Be brief.')
+  await user.click(screen.getByRole('link', { name: /^helper/ }))
+  expect(asksBeforeLeaving()).toBe(true)
+
+  agents = agents.slice(1)
+  streamSends({ type: 'agent.changed', agent_id: '1' })
+
+  await waitFor(() => expect(asksBeforeLeaving()).toBe(false))
 })

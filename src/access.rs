@@ -209,6 +209,14 @@ pub(crate) fn parse_port(host: &str, text: &str) -> Result<u16, String> {
     port.ok_or_else(|| format!("The port of {host} must be a number from 1 to 65535."))
 }
 
+/// A host and a port in one text. The colons of an IPv6 address need brackets around them.
+pub(crate) fn with_port(host: &str, port: impl fmt::Display) -> String {
+    match host.contains(':') {
+        true => format!("[{host}]:{port}"),
+        false => format!("{host}:{port}"),
+    }
+}
+
 impl TryFrom<String> for Site {
     type Error = AccessError;
 

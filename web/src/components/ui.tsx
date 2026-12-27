@@ -84,7 +84,15 @@ export function Question({
   busy,
   error,
   onCancel,
-}: AnswerProps & { text: string; about?: string; action?: string; onDelete: () => void }) {
+  children,
+}: AnswerProps & {
+  text: string
+  about?: string
+  action?: string
+  onDelete: () => void
+  /** What else there is to decide, before the buttons. */
+  children?: ReactNode
+}) {
   const id = useId()
   const question = useRef<HTMLParagraphElement>(null)
   // Not on a button: a second Enter would answer the question.
@@ -96,6 +104,7 @@ export function Question({
       <p id={id} ref={question} tabIndex={-1} className="font-medium">
         {text}
       </p>
+      {children}
       <Problem error={error} />
       <div className="flex flex-wrap gap-x-5 gap-y-2">
         <Button off={busy} onClick={onDelete}>

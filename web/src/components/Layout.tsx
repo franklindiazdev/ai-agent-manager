@@ -1,14 +1,15 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { type CSSProperties, useEffect, useEffectEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { systemQuery } from '../access.ts'
-import { agentsQuery } from '../agents.ts'
+import { type Agent, agentsQuery } from '../agents.ts'
 import { api, onLoggedOut } from '../api.ts'
 import { fetchAgain, useEvents, useLost, useOutdated } from '../events.ts'
-import { forgetKept } from '../kept.ts'
+import { forgetAgent, forgetKept, getKept, keep } from '../kept.ts'
 import { useRequest } from '../request.ts'
 import { resumeUploads } from '../uploads.ts'
 import { AgentList } from './AgentList.tsx'
+import { DELETED } from './DeletePart.tsx'
 import { Button, Problem } from './ui.tsx'
 
 /**
@@ -21,6 +22,7 @@ export function Layout() {
   const client = useQueryClient()
   const atHome = pathname === '/'
   const notice = useNotice()
+  useForgetDeleted()
 
   useEvents((event) => {
     if (event.type === 'agent.changed') fetchAgain(client, agentsQuery.queryKey)
@@ -58,7 +60,10 @@ export function Layout() {
         <aside
           className={`${atHome ? 'flex' : 'hidden'} min-h-[calc(100dvh-var(--notice))] flex-col justify-between gap-8 p-4 md:sticky md:top-(--notice) md:flex md:h-[calc(100dvh-var(--notice))] md:w-72 md:shrink-0 md:overflow-y-auto md:border-r md:border-line`}
         >
-          <AgentList />
+          <div className="space-y-4">
+            {atHome && <Deleted />}
+            <AgentList />
+          </div>
           <div className="space-y-2">
             <Problem error={logOut.error} />
             <Button look="plain" off={logOut.busy} onClick={() => logOut.run(undefined)}>
@@ -73,6 +78,36 @@ export function Layout() {
         </main>
       </div>
     </div>
+  )
+}
+
+/** Drops what was typed for agents that are deleted, here or in another tab. */
+function useForgetDeleted() {
+  const { data: agents } = useQuery(agentsQuery)
+  const before = useRef<Agent[]>([])
+  useEffect(() => {
+    if (!agents) return
+    for (const { id } of before.current) {
+      if (!agents.some((agent) => agent.id === id)) forgetAgent(id)
+    }
+    before.current = agents
+  }, [agents])
+}
+
+/** After an agent was deleted. The button that had the focus was on its page. */
+function Deleted() {
+  const [name] = useState(() => getKept<string>(DELETED))
+  const said = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    said.current?.focus()
+    // Only once, and not again after a way back.
+    keep(DELETED)
+  }, [])
+  if (!name) return null
+  return (
+    <p ref={said} tabIndex={-1} className="font-medium wrap-anywhere">
+      {name} was deleted.
+    </p>
   )
 }
 

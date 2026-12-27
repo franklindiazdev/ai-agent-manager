@@ -67,6 +67,11 @@ impl Config {
         self.data_dir.join("claude-token")
     }
 
+    /// What the app keeps for an agent: its home, and what Claude Code keeps for it.
+    pub fn agent_dir(&self, agent_id: &str) -> PathBuf {
+        self.data_dir.join("agents").join(agent_id)
+    }
+
     fn from_vars(var: impl Fn(&str) -> Option<OsString>) -> anyhow::Result<Config> {
         let var = |name: &str| var(name).filter(|value| !value.is_empty());
         let home = var("HOME").map(PathBuf::from).context("HOME is not set")?;

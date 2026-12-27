@@ -241,6 +241,12 @@ impl Chats {
         }
     }
 
+    /// Whether a reply of an agent has not ended yet.
+    pub(crate) fn has_reply_of(&self, agent_id: &str) -> bool {
+        let running = self.running();
+        running.values().any(|reply| reply.agent_id == agent_id)
+    }
+
     /// Frees the conversation of a reply. Another reply that is running there by
     /// now is left alone.
     fn remove(&self, conversation_id: &str, message_id: &str) {
@@ -890,6 +896,8 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::agents::delete;
+    use crate::agents::store::AgentError;
     use crate::config::Config;
     use crate::events::Events;
     use crate::steps::{Kind, Start, StepEnd};
@@ -927,6 +935,17 @@ mod tests {
         reply
     }
 
+    fn end() -> End {
+        End {
+            body: "Hi".to_owned(),
+            places: Vec::new(),
+            state: "done",
+            error: None,
+            cost_usd: None,
+            duration_ms: None,
+        }
+    }
+
     #[tokio::test]
     async fn the_conversation_is_free_once_the_end_is_stored() {
         let tmp = TempDir::new().unwrap();
@@ -934,15 +953,7 @@ mod tests {
         let begin_again = || Reply::begin(&old.app, "c", "a".to_owned());
         assert!(matches!(begin_again(), Err(ChatError::Busy)));
 
-        let end = End {
-            body: "Hi".to_owned(),
-            places: Vec::new(),
-            state: "done",
-            error: None,
-            cost_usd: None,
-            duration_ms: None,
-        };
-        old.save_end(end).await.unwrap();
+        old.save_end(end()).await.unwrap();
 
         // Not only when the old reply is dropped, which comes a bit later and
         // leaves the new one alone.
@@ -951,6 +962,20 @@ mod tests {
         drop(old);
         let again = Reply::begin(&app, "c", "a".to_owned());
         assert!(matches!(again, Err(ChatError::Busy)));
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_not_deleted_before_its_reply_has_ended() {
+        let tmp = TempDir::new().unwrap();
+        let reply = begin(&tmp).await;
+        let app = reply.app.clone();
+        store::set_archived(&app, "a", true).await.unwrap();
+
+        let refused = delete::delete(&app, "a", false).await;
+
+        assert!(matches!(refused, Err(AgentError::Busy)), "{refused:?}");
+        reply.save_end(end()).await.unwrap();
+        delete::delete(&app, "a", false).await.unwrap();
     }
 
     #[tokio::test]

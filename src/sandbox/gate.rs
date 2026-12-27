@@ -18,11 +18,11 @@ use futures_util::future::{BoxFuture, join_all};
 use serde::{Deserialize, Serialize};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::sync::Semaphore;
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
 
 use super::addresses::{may_reach, own_networks};
-use crate::access::Site;
+use crate::access::{Site, with_port};
 
 /// How many targets a gate remembers. With so many, some may be missing.
 pub const MAX_VISITS: usize = 50;
@@ -244,9 +244,22 @@ impl Gate {
         }
     }
 
+    /// **Only for tests**: the same gate, but the lookup that [`Gate::with_lookup`] was given
+    /// takes this long to answer.
+    pub fn answering_after(self, time: Duration) -> Gate {
+        let lookup = self.lookup.map(|lookup| -> Box<Lookup> {
+            Box::new(move |host, port| {
+                let answer = lookup(host, port);
+                sleep(time).then(|()| answer).boxed()
+            })
+        });
+        Gate { lookup, ..self }
+    }
+
     /// What the sandbox asked for up to now, each target once, at most
-    /// [`MAX_VISITS`]. One that was reached is only missing if that many were. Always
-    /// empty for [`Reach::Exactly`].
+    /// [`MAX_VISITS`]. One that was reached is only missing if that many were. One without
+    /// an answer up to now is there as if the command had ended. Always empty for
+    /// [`Reach::Exactly`].
     pub fn visits(&self) -> Vec<Visit> {
         self.lock_visits().clone()
     }
@@ -254,18 +267,24 @@ impl Gate {
     /// Connects to a target if the rules for sites and public addresses allow it.
     /// `None` is a target that [`Target::parse`] does not understand.
     pub(super) async fn connect(&self, target: Option<&Target>) -> Result<TcpStream, Refused> {
+        let name = target.map_or_else(|| UNUSUAL.to_owned(), Target::to_string);
+        // Already now. If the command ends before there is an answer, this ends with it, and
+        // nothing below is done any more.
+        self.remember(&name, Some(&Refusal::Ended));
         let connected = match target {
             Some(target) => self.open(target).await,
             None => Err(Refusal::Unusual),
         };
-        let target = target.map_or_else(|| UNUSUAL.to_owned(), Target::to_string);
-        self.remember(&target, connected.as_ref().err());
+        self.remember(&name, connected.as_ref().err());
         connected.map_err(|reason| {
             if self.logs_refusals && reason.is_a_rule() && self.may_log() {
-                let shown = shown(Some(&target));
+                let shown = shown(Some(&name));
                 eprintln!("a sandbox was refused a connection to {shown}: {reason}");
             }
-            Refused { target, reason }
+            Refused {
+                target: name,
+                reason,
+            }
         })
     }
 
@@ -296,11 +315,7 @@ impl Gate {
     /// For a connection that another program makes: it has to go to one of these, and not to
     /// the name. An error is a sentence. This does not count as a visit.
     pub async fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
-        let written = match host.contains(':') {
-            true => format!("[{host}]:{port}"),
-            false => format!("{host}:{port}"),
-        };
-        let Some(target) = Target::parse(&written, None) else {
+        let Some(target) = Target::parse(&with_port(host, port), None) else {
             return Err(unusual_name(host));
         };
         self.checked(&target).await.map_err(|reason| {
@@ -408,9 +423,10 @@ impl Gate {
     fn remember(&self, target: &str, refusal: Option<&Refusal>) {
         let mut visits = self.lock_visits();
         if let Some(visit) = visits.iter_mut().find(|visit| visit.target == target) {
-            // Once reached, it stays that way.
-            if refusal.is_none() {
-                visit.refused = None;
+            // Once reached, it stays that way. Of the other answers, the first one stays.
+            let has_no_answer = visit.refused == Some(Refusal::Ended.to_string());
+            if refusal.is_none() || has_no_answer {
+                visit.refused = refusal.map(Refusal::to_string);
             }
             return;
         }
@@ -495,12 +511,14 @@ pub(super) enum Refusal {
     Unusual,
     NotFound,
     NoAnswer,
+    /// The sandbox ended before anything else was known.
+    Ended,
 }
 
 impl Refusal {
     /// Whether the target is not allowed. Otherwise it does not work.
     fn is_a_rule(self) -> bool {
-        !matches!(self, Refusal::NotFound | Refusal::NoAnswer)
+        !matches!(self, Refusal::NotFound | Refusal::NoAnswer | Refusal::Ended)
     }
 }
 
@@ -514,6 +532,7 @@ impl fmt::Display for Refusal {
             Refusal::Unusual => "not allowed",
             Refusal::NotFound => "not found",
             Refusal::NoAnswer => "no answer",
+            Refusal::Ended => "no answer before the end",
         })
     }
 }
@@ -539,7 +558,7 @@ impl fmt::Display for Refused {
         match reason {
             Refusal::MailPort => write!(f, "{target} cannot be reached, because {reason}."),
             Refusal::NotFound => write!(f, "{target} could not be found."),
-            Refusal::NoAnswer => write!(f, "{target} gave no answer."),
+            Refusal::NoAnswer | Refusal::Ended => write!(f, "{target} gave {reason}."),
             _ => write!(f, "{target} is {reason}."),
         }
     }
@@ -632,7 +651,6 @@ mod tests {
 
     use futures_util::poll;
     use tokio::net::{TcpListener, TcpSocket};
-    use tokio::time::sleep;
 
     use super::*;
     use crate::sandbox::addresses::{is_public, networks_of_interfaces};
@@ -1277,6 +1295,45 @@ mod tests {
         assert_eq!(visits.len(), 50);
         assert_eq!(visits[..3], expected);
         assert_eq!(visits[49], visit("46.example.net", refused));
+    }
+
+    /// As when the command ends. Then nobody waits for a connection any more.
+    #[tokio::test(start_paused = true)]
+    async fn a_target_is_a_visit_before_there_is_an_answer() {
+        let (_listener, address) = local_server().await;
+        let lookup = move |host: &str, _| match host {
+            "gone.example" => Vec::new(),
+            _ => vec![(address, true)],
+        };
+        let second = Duration::from_secs(1);
+        let gate = Gate::with_lookup(Reach::Public, Vec::new(), lookup).answering_after(second);
+        let leaves = async |target| {
+            let connecting = timeout(second / 2, refusal(&gate, target)).await;
+            assert!(connecting.is_err(), "{target}");
+        };
+        let visit = |target: &str, refused: Option<&str>| Visit {
+            target: target.to_owned(),
+            refused: refused.map(str::to_owned),
+        };
+        let ended = Some("no answer before the end");
+
+        for _ in 0..2 {
+            leaves("example.com:443").await;
+            assert_eq!(gate.visits(), [visit("example.com", ended)]);
+        }
+        // Another connection to it got an answer.
+        leaves("gone.example:443").await;
+        refusal(&gate, "gone.example:443").await;
+        refusal(&gate, "example.com:443").await;
+        let answered = [
+            visit("example.com", None),
+            visit("gone.example", Some("not found")),
+        ];
+        assert_eq!(gate.visits(), answered);
+        for target in ["example.com:443", "gone.example:443"] {
+            leaves(target).await;
+        }
+        assert_eq!(gate.visits(), answered);
     }
 
     #[tokio::test]

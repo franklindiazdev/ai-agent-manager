@@ -15,6 +15,7 @@ An agent can also run commands, work in your folders, read web pages, search and
 - [Git repositories](#git-repositories)
 - [Notes](#notes), [files](#files) and [General](#general)
 - [Conversations](#conversations)
+- [Archive or delete an agent](#archive-or-delete-an-agent)
 - [Settings](#settings)
 - [Data and backups](#data-and-backups)
 - [Remove](#remove)
@@ -125,6 +126,7 @@ Some updates change the database. The app copies it to `backups/` first:
 | `before-004.db` | Commands and internet. Both are off until you allow them |
 | `before-005.db` | General and files. Every agent can read General. None can add to it until you allow it |
 | `before-006.db` | SSH keys. No agent has one until you make it |
+| `before-007.db` | Deleting agents |
 
 If one update makes several of these changes, you only get the copy with the lowest number. If the copy fails, the app changes nothing and doesn't start. If you restore an older database and it's upgraded again, the copy with the same name is overwritten.
 
@@ -246,7 +248,7 @@ Git doesn't show you everything and can start programs itself:
 - SSH: press "Delete the key" or remove the server in Settings. This counts at once, also for a running command. A change of "Commands" or "Internet" also counts at once for the key. An open login ends with its command. Then delete the public line on the server. If you think the agent was tricked, also look there for open logins and keys that you don't know.
 - Folders: choose another folder or turn Commands off. Then delete the folder yourself. The app never deletes folders like `~/Agents/<name>`.
 
-An archived agent runs nothing. Its notes, files, folders and home stay.
+An [archived agent](#archive-or-delete-an-agent) runs nothing. Its notes, files, folders and home stay.
 
 ### What stays closed
 
@@ -440,6 +442,25 @@ You can't undo it. The text can still be in:
 - `agents/` in the data folder, if you restored a copy from `backups/` that is older than the conversation.
 - `agents/` too, if Claude lost the context of the conversation before the update that added titles.
 
+## Archive or delete an agent
+
+An archived agent runs nothing but keeps everything. Press "Archive agent" in its settings. You can restore it at any time.
+
+To delete it, archive it first. Then press "Delete agent" at the end of the same page. This deletes its notes, files, conversations, SSH key, what it installed and what Claude Code kept of it. You can't undo it, so download the files you need first.
+
+These stay:
+
+- What it added to [General](#general). It shows the name of the agent with "(deleted)". Delete it there if you don't want it.
+- `~/.claude/agents/<name>.md`, unless you tick the box to delete it too. If it stays, you can import the agent again but not create a new one with that name.
+- Its working folder and its other folders.
+- The public line of its SSH key on your servers. Delete it there.
+- The daily copies, for a week or longer, the copies from before an [update](#update) and your own backups.
+- `replaced-…` folders from a [restore](#data-and-backups).
+
+If you restore an older copy from `backups/`, the agent is back. What it installed is gone and its files have no content.
+
+If the page says that the agent is still stopping, wait a moment and try again.
+
 ## Settings
 
 Settings are environment variables. `init`, `serve` and `install-service` must see the same ones.
@@ -582,7 +603,7 @@ What you did since the restore is now in the new `replaced-…` folder. Files th
 1. Mark your secret files again before you write to an agent. Until then, agents can read them.
 2. Check what each agent may use, including "May add to General". It's as it was at the time of the copy.
 3. Import agents that are newer than the copy. Their agent files are still there.
-4. SSH keys and servers that you deleted after the copy are back. Delete them again.
+4. SSH keys, servers and agents that you deleted after the copy are back. Delete them again.
 
 ## Remove
 

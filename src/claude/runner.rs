@@ -369,7 +369,7 @@ pub(crate) fn read_secret(file: &Path) -> anyhow::Result<Option<Secret>> {
 }
 
 fn agent_home(app: &App, agent_id: &str) -> PathBuf {
-    app.config.data_dir.join("agents").join(agent_id)
+    app.config.agent_dir(agent_id)
 }
 
 /// Removes what Claude Code keeps of a session, which no turn may be using. Fine if

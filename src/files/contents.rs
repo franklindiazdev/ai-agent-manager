@@ -114,11 +114,13 @@ impl Contents {
         if self.0.exists() {
             self.sync()?;
         }
+        // Together, because an agent that was deleted can have had very many.
+        let transaction = c.unchecked_transaction()?;
         let mut forget = c.prepare_cached("DELETE FROM removed_contents WHERE content_id = ?1")?;
         for id in &noted {
             forget.execute([id])?;
         }
-        Ok(())
+        Ok(transaction.commit()?)
     }
 
     /// Finishes what an earlier run of the app has begun. Leaves folders alone. What does
@@ -258,5 +260,27 @@ mod tests {
         assert_eq!(error.kind(), ErrorKind::WouldBlock);
         drop(holder);
         assert!(contents.open("a").unwrap().is_some());
+    }
+    /// Nobody else can use the database meanwhile, and each change of its own takes a while.
+    #[test]
+    fn many_contents_are_forgotten_in_one_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = Connection::open(tmp.path().join("a.db")).unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             CREATE TABLE removed_contents (content_id TEXT PRIMARY KEY) STRICT;
+             WITH RECURSIVE ids (id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM ids LIMIT 200)
+             INSERT INTO removed_contents SELECT id FROM ids;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+
+        Contents(tmp.path().join("files")).remove_noted(&c).unwrap();
+
+        let left = "SELECT count(*) FROM removed_contents";
+        assert_eq!(c.query_row(left, [], |row| row.get(0)), Ok(0));
+        // Every change writes at least one page of 4096 bytes there.
+        let written = fs::metadata(tmp.path().join("a.db-wal")).unwrap().len();
+        assert!(written < 50 * 4096, "{written}");
     }
 }

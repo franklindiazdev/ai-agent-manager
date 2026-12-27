@@ -10,6 +10,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::time::{Instant, timeout_at};
 
+use crate::access::with_port;
 use crate::sandbox::{Gate, system_program};
 
 use super::{Login, SshError};
@@ -26,20 +27,25 @@ const MAX_OUTPUT_BYTES: u64 = 64 << 10;
 /// They decide later for which servers the app signs. So `ssh-keyscan` gets an address that
 /// the gate has checked, and never the name, which could lead elsewhere by now.
 pub async fn host_keys(login: &Login, gate: &Gate) -> Result<Vec<PublicKey>, SshError> {
+    host_keys_within(TIME_LIMIT, login, gate).await
+}
+
+/// [`host_keys`] with another time limit, for tests.
+async fn host_keys_within(
+    time_limit: Duration,
+    login: &Login,
+    gate: &Gate,
+) -> Result<Vec<PublicKey>, SshError> {
     let Login { host, port, .. } = login;
-    let server = match host.contains(':') {
-        true => format!("[{host}]:{port}"),
-        false => format!("{host}:{port}"),
-    };
-    let no_key = || {
-        SshError::NoHostKey(format!(
-            "{server} gave no key of an SSH server. Check the name and the port."
-        ))
-    };
-    let deadline = Instant::now() + TIME_LIMIT;
+    let deadline = Instant::now() + time_limit;
     let addresses = timeout_at(deadline, gate.addresses(host, *port)).await;
     let addresses = addresses
-        .map_err(|_| no_key())?
+        .map_err(|_| {
+            // No server was asked.
+            SshError::NoHostKey(format!(
+                "The name service did not answer for {host} in time. Try again."
+            ))
+        })?
         .map_err(|refusal| SshError::Invalid(format!("{refusal} Commands cannot reach it.")))?;
     let program = system_program("ssh-keyscan");
     if !program.is_file() {
@@ -55,7 +61,10 @@ pub async fn host_keys(login: &Login, gate: &Gate) -> Result<Vec<PublicKey>, Ssh
             return Ok(keys);
         }
     }
-    Err(no_key())
+    let server = with_port(host, port);
+    Err(SshError::NoHostKey(format!(
+        "{server} gave no key of an SSH server. Check the name and the port."
+    )))
 }
 
 /// What `ssh-keyscan` prints about an address. Empty if it cannot be started.
@@ -149,6 +158,23 @@ mod tests {
         assert_eq!(
             error.to_string(),
             "192.168.1.5:22 is in the local network or not public. Commands cannot reach it."
+        );
+    }
+
+    /// Then no server was asked, so none can have given no key.
+    #[tokio::test]
+    async fn a_name_service_that_takes_too_long_is_named() {
+        let gate = Gate::with_lookup(Reach::Public, Vec::new(), |_, _| Vec::new());
+        let gate = gate.answering_after(Duration::from_secs(60));
+        let login = Login::parse("me@server.example:2222").unwrap();
+
+        let limit = Duration::from_millis(50);
+        let error = host_keys_within(limit, &login, &gate).await.unwrap_err();
+
+        assert!(matches!(error, SshError::NoHostKey(_)), "{error:?}");
+        assert_eq!(
+            error.to_string(),
+            "The name service did not answer for server.example in time. Try again."
         );
     }
 

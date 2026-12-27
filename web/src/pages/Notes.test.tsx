@@ -168,6 +168,22 @@ test('names the agent that marked a note of the operator', async () => {
   expect(items()[0]?.textContent).toMatch(/^You /)
 })
 
+test('drops how it is now with an agent that is deleted elsewhere', async () => {
+  let agents = [agent(), agent({ id: '2', name: 'helper' })]
+  answer('GET /api/agents', () => [200, agents])
+  const user = openNotes()
+  await screen.findByText('The site is up.')
+  await user.click(button('Mark as outdated'))
+  await user.type(screen.getByLabelText('How is it now? (optional)'), 'It is')
+  await user.click(screen.getByRole('link', { name: /^helper/ }))
+  expect(asksBeforeLeaving()).toBe(true)
+
+  agents = agents.slice(1)
+  streamSends({ type: 'agent.changed', agent_id: '1' })
+
+  await waitFor(() => expect(asksBeforeLeaving()).toBe(false))
+})
+
 test('leaves a note as it is after Cancel', async () => {
   const user = openNotes()
   await screen.findByText('The site is up.')
