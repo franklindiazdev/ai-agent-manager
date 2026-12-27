@@ -2,6 +2,8 @@
 
 A web app to create AI agents and chat with them. It's made for one person and runs on your own computer as a single program. [Claude Code](https://code.claude.com/docs) writes the replies.
 
+![The app in seven palettes on a laptop and a phone](screenshots/palettes.png)
+
 Each agent has a role, notes and files that it keeps between conversations. What all agents should know goes in [General](#general).
 
 An agent can also run commands, work in your folders, read web pages, search and use the internet. All of that is off until you [allow it](#what-an-agent-may-use).
