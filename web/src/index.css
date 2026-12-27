@@ -1,39 +1,161 @@
 @import 'tailwindcss';
 
-@theme {
+@theme inline {
   --color-*: initial;
-  --color-page: #f5f6f4;
-  --color-panel: #ffffff;
-  --color-ink: #1b211f;
-  --color-muted: #55605b;
-  --color-line: #d8ddd9;
-  --color-control: #7c8782;
-  --color-accent: #0b6652;
-  --color-accent-strong: #084d3e;
-  --color-accent-soft: #e2efea;
-  --color-on-accent: #ffffff;
-  --color-problem: #a32a1c;
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-problem: var(--problem);
+}
+
+/*
+ * A palette is these eleven colours. `data-palette` chooses one, for the page or for a
+ * part of it. Without one, the system chooses between Sage and Forest. `palette.ts` has
+ * their names, and a test checks that each one can be read. `:where` has no weight, so a
+ * named palette wins wherever its block is.
+ */
+:where(:root),
+[data-palette='sage'] {
+  --page: #f5f6f4;
+  --panel: #ffffff;
+  --ink: #1b211f;
+  --muted: #55605b;
+  --line: #d8ddd9;
+  --control: #7c8782;
+  --accent: #0b6652;
+  --accent-strong: #084d3e;
+  --accent-soft: #e2efea;
+  --on-accent: #ffffff;
+  --problem: #a32a1c;
+}
+
+[data-palette='sage'] {
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-page: #131715;
-    --color-panel: #1b201e;
-    --color-ink: #e5eae7;
-    --color-muted: #a2ada8;
-    --color-line: #333b37;
-    --color-control: #78847e;
-    --color-accent: #6cc7af;
-    --color-accent-strong: #8fd8c4;
-    --color-accent-soft: #1f322c;
-    --color-on-accent: #0b1a15;
-    --color-problem: #f2998c;
+  :root:not([data-palette]) {
+    --page: #131715;
+    --panel: #1b201e;
+    --ink: #e5eae7;
+    --muted: #a2ada8;
+    --line: #333b37;
+    --control: #78847e;
+    --accent: #6cc7af;
+    --accent-strong: #8fd8c4;
+    --accent-soft: #1f322c;
+    --on-accent: #0b1a15;
+    --problem: #f2998c;
   }
+}
+
+[data-palette='forest'] {
+  color-scheme: dark;
+  --page: #131715;
+  --panel: #1b201e;
+  --ink: #e5eae7;
+  --muted: #a2ada8;
+  --line: #333b37;
+  --control: #78847e;
+  --accent: #6cc7af;
+  --accent-strong: #8fd8c4;
+  --accent-soft: #1f322c;
+  --on-accent: #0b1a15;
+  --problem: #f2998c;
+}
+
+[data-palette='cloud'] {
+  color-scheme: light;
+  --page: #f4f6fa;
+  --panel: #ffffff;
+  --ink: #141a24;
+  --muted: #515c6b;
+  --line: #d9dfe8;
+  --control: #7a8696;
+  --accent: #1f5fd1;
+  --accent-strong: #174aa6;
+  --accent-soft: #e1eafb;
+  --on-accent: #ffffff;
+  --problem: #b3261e;
+}
+
+[data-palette='lilac'] {
+  color-scheme: light;
+  --page: #f7f5fc;
+  --panel: #ffffff;
+  --ink: #1e1a2b;
+  --muted: #5b5670;
+  --line: #dfdaee;
+  --control: #8580a0;
+  --accent: #6038d6;
+  --accent-strong: #4a27b0;
+  --accent-soft: #ebe5fb;
+  --on-accent: #ffffff;
+  --problem: #b3261e;
+}
+
+[data-palette='sand'] {
+  color-scheme: light;
+  --page: #f7f3ea;
+  --panel: #fffcf6;
+  --ink: #2b2520;
+  --muted: #665b50;
+  --line: #e2d9c8;
+  --control: #8a7d6d;
+  --accent: #ad3f0a;
+  --accent-strong: #8a3108;
+  --accent-soft: #f6e3d3;
+  --on-accent: #ffffff;
+  --problem: #a8123a;
+}
+
+[data-palette='midnight'] {
+  color-scheme: dark;
+  --page: #0e1320;
+  --panel: #151b2b;
+  --ink: #e4e9f5;
+  --muted: #9aa6bd;
+  --line: #283148;
+  --control: #74819c;
+  --accent: #7ab4ff;
+  --accent-strong: #a3ccff;
+  --accent-soft: #1a2a47;
+  --on-accent: #06162e;
+  --problem: #ff9d94;
+}
+
+[data-palette='graphite'] {
+  color-scheme: dark;
+  --page: #121212;
+  --panel: #1b1b1b;
+  --ink: #ececec;
+  --muted: #a3a3a3;
+  --line: #303030;
+  --control: #808080;
+  --accent: #f0b040;
+  --accent-strong: #f7c96f;
+  --accent-soft: #2e2614;
+  --on-accent: #1c1300;
+  --problem: #ff9a8f;
+}
+
+/* The width of what a page shows, in the middle of the room that it has. */
+@utility column {
+  @apply mx-auto w-full max-w-3xl 2xl:max-w-4xl;
 }
 
 @layer base {
   :root {
     color-scheme: light dark;
+    /* Or the centred content moves sideways when a page gets long enough to scroll. */
+    scrollbar-gutter: stable;
   }
 
   body {

@@ -1,12 +1,36 @@
 # AI Agent Manager
 
-A web app to create AI agents and chat with them. It's made for one person and runs on your own computer as a single program. [Claude Code](https://code.claude.com/docs) writes the replies.
+A web app to create AI agents and chat with them. An agent is a helper with one job, like doing research, writing texts or looking after a server. You decide for each one what it may use and the app keeps it inside those limits. It's made for one person and runs on your own computer as a single program. [Claude Code](https://code.claude.com/docs) writes the replies with your Claude subscription or an API key.
 
-![The app in seven palettes on a laptop and a phone](screenshots/palettes.png)
+![Allowing commands for an agent, asking it a question and changing the palette](screenshots/how-it-works.gif)
 
-Each agent has a role, notes and files that it keeps between conversations. What all agents should know goes in [General](#general).
+What an agent can do:
 
-An agent can also run commands, work in your folders, read web pages, search and use the internet. All of that is off until you [allow it](#what-an-agent-may-use).
+- Keep a role, notes and files between conversations. What all agents should know goes in [General](#general).
+- Read the [PDF and Office files](#read-pdf-and-office-files) you upload.
+- Run commands, install programs and work in the folders you give it.
+- Read web pages, search and use the internet, on all public sites or only on the ones you list.
+- Log in to your servers [over SSH](#ssh), also for `git`, `scp` and `rsync`.
+
+The last three are off until you [allow them](#what-an-agent-may-use).
+
+What keeps it safe:
+
+- Each reply is written in a sandbox. It doesn't see your files, the other agents or the database and it can only connect to Anthropic.
+- Commands and pages run in a second sandbox without your token. They don't reach your computer, your local network or any folder you didn't give.
+- [Secret files](#secret-files) like keys and passwords never go to an agent. It only sees their names.
+- An SSH key is made in the TPM of your computer. The agent can use it for the servers you listed but can't read or copy it.
+- The chat shows each command, page and search with the sites it reached. "Stop" ends a reply and its command at once.
+- The app only listens on your own computer and asks for a password. Only your user account can read its data.
+
+It has limits. [What stays closed](#what-stays-closed) and [Safety](#safety) say where they are.
+
+Also:
+
+- No Docker and no database server. One program, one data folder and a daily copy of the database.
+- An agent is a normal [Claude Code file](#the-role-of-an-agent), so you can import the agents you have and use the new ones in a terminal.
+- You can [archive or delete](#archive-or-delete-an-agent) an agent you don't need.
+- It fits a phone, a tablet and a large screen and has seven [palettes](#palette).
 
 ## Contents
 
@@ -18,6 +42,7 @@ An agent can also run commands, work in your folders, read web pages, search and
 - [Notes](#notes), [files](#files) and [General](#general)
 - [Conversations](#conversations)
 - [Archive or delete an agent](#archive-or-delete-an-agent)
+- [Palette](#palette)
 - [Settings](#settings)
 - [Data and backups](#data-and-backups)
 - [Remove](#remove)
@@ -462,6 +487,12 @@ These stay:
 If you restore an older copy from `backups/`, the agent is back. What it installed is gone and its files have no content.
 
 If the page says that the agent is still stopping, wait a moment and try again.
+
+## Palette
+
+The gear at the top right opens the app settings. Choose one of seven palettes there or "Automatic", which follows the light or dark setting of your system. The app changes at once.
+
+The choice is kept in a cookie of that browser, so other browsers and devices have their own.
 
 ## Settings
 

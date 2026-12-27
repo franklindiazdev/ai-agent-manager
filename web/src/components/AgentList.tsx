@@ -12,7 +12,8 @@ export function AgentList() {
   return (
     <div className="space-y-4">
       <nav aria-label="Agents" className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
+        {/* On a narrow screen, the link to the settings of the app is at its right end. */}
+        <div className="flex items-center justify-between gap-4 max-lg:pr-13">
           <h2 className="text-lg font-semibold">Agents</h2>
           <Link to="/new" className={buttonLook('secondary')}>
             New agent

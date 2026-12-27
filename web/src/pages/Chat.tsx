@@ -48,9 +48,21 @@ function chatPath(agentId: string, conversation = NEW) {
 export function LatestChat() {
   const agent = useAgent()
   const list = useQuery(conversationsQuery(agent.id))
-  if (list.error) return <LoadProblem error={list.error} retry={() => void list.refetch()} />
+  if (list.error) {
+    return (
+      <div className="column">
+        <LoadProblem error={list.error} retry={() => void list.refetch()} />
+      </div>
+    )
+  }
   // An older list is not enough: another tab may have begun a conversation.
-  if (!list.data || !list.isFetchedAfterMount) return <Loading />
+  if (!list.data || !list.isFetchedAfterMount) {
+    return (
+      <div className="column">
+        <Loading />
+      </div>
+    )
+  }
   return <Navigate to={chatPath(agent.id, list.data[0]?.id)} replace />
 }
 
@@ -65,7 +77,7 @@ export function Conversations() {
     if (state?.deleted) heading.current?.focus()
   }, [])
   return (
-    <section className="max-w-3xl space-y-4" {...ONE_AT_A_TIME}>
+    <section className="column space-y-4" {...ONE_AT_A_TIME}>
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">
         Conversations
       </h2>
@@ -430,8 +442,8 @@ export function Chat() {
   const archived = agent.state === 'archived'
   return (
     // As high as the rest of the window, so that the composer is at its end.
-    <div className="-mb-12 flex min-h-[calc(100dvh-10rem-var(--notice))] flex-col md:min-h-[calc(100dvh-8.75rem-var(--notice))]">
-      <div className="max-w-3xl space-y-4 pb-6" {...ONE_AT_A_TIME}>
+    <div className="-mb-12 flex min-h-[calc(100dvh-10rem-var(--notice))] flex-col md:min-h-[calc(100dvh-11.5rem-var(--notice))] lg:min-h-[calc(100dvh-8.75rem-var(--notice))]">
+      <div className="column space-y-4 pb-6" {...ONE_AT_A_TIME}>
         {known ? (
           <div {...stay}>
             <h2 className="text-lg font-semibold wrap-anywhere">
@@ -497,7 +509,7 @@ function Gone({ agent, typed }: { agent: Agent; typed: boolean }) {
     if (document.activeElement === document.body) text.current?.focus()
   }, [])
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="column space-y-4">
       <h2 className="sr-only">Conversation</h2>
       <p ref={text} tabIndex={-1}>
         This conversation is no longer there.
@@ -531,7 +543,8 @@ function Loading() {
 /** For the row of the tabs, which is always in view. */
 export function ChatLinks({ agent }: { agent: Agent }) {
   return (
-    <div className="flex gap-4 border-b border-line lg:gap-6">
+    // A screen that still has no room for them next to the tabs shows them below.
+    <div className="flex flex-1 justify-end gap-3 border-b border-line min-[360px]:gap-4 lg:gap-6">
       {agent.state === 'active' && (
         <ChatLink to={chatPath(agent.id)} text="New" rest="conversation" />
       )}
@@ -543,7 +556,7 @@ export function ChatLinks({ agent }: { agent: Agent }) {
 /** Only a wide screen has room for the whole name. */
 function ChatLink({ to, text, rest }: { to: string; text: string; rest: string }) {
   return (
-    <Link to={to} className={`${buttonLook('plain')} -mb-px`}>
+    <Link to={to} className={`${buttonLook('plain')} -mb-px whitespace-nowrap`}>
       <span>
         {text} <span className="sr-only lg:not-sr-only">{rest}</span>
       </span>
@@ -555,7 +568,7 @@ function ChatLink({ to, text, rest }: { to: string; text: string; rest: string }
 function Bottom({ children }: { children: ReactNode }) {
   return (
     <div className="sticky bottom-0 -mx-4 mt-auto border-t border-line bg-page px-4 py-3 md:-mx-10 md:px-10">
-      <div className="max-w-3xl space-y-2">{children}</div>
+      <div className="column space-y-2">{children}</div>
     </div>
   )
 }

@@ -58,10 +58,10 @@ function accessOf({ name, access }: NewFields): AccessForm {
 /** The three ways to get an agent, with a tab each. */
 export function NewAgent() {
   return (
-    <div className="max-w-3xl">
+    <div className="column">
       <title>New agent - AI agent manager</title>
       <BackToAgents />
-      <h1 className="mb-2 text-2xl font-semibold">New agent</h1>
+      <h1 className="mb-2 text-2xl font-semibold lg:pr-10">New agent</h1>
       <Tabs
         label="New agent"
         tabs={[

@@ -394,6 +394,45 @@ async fn only_the_token_hash_is_stored() {
     assert_ne!(stored, token);
 }
 
+/// So that a page never shows in other colours first. Only a name gets into the page.
+#[tokio::test]
+async fn the_page_comes_in_the_palette_of_the_browser() {
+    let server = start().await;
+    let plain = server.get("/", "").await.text().await.unwrap();
+    let is_built = !plain.contains("has not been built");
+    assert_eq!(plain.contains("<html lang=\"en\">"), is_built, "{plain}");
+    let letters = "abcdefghijklmnopqrst";
+    for (cookie, palette) in [
+        ("am_palette=midnight".to_owned(), Some("midnight")),
+        ("am_session=x; am_palette=sand".to_owned(), Some("sand")),
+        (format!("am_palette={letters}"), Some(letters)),
+        (format!("am_palette={letters}u"), None),
+        ("am_palette=".to_owned(), None),
+        ("am_palette=Sand".to_owned(), None),
+        ("am_palette=sand2".to_owned(), None),
+        ("am_palette=a\"><script>".to_owned(), None),
+        ("other=midnight".to_owned(), None),
+        // Too common a name: another program on this computer may use it.
+        ("palette=midnight".to_owned(), None),
+        ("xam_palette=midnight".to_owned(), None),
+    ] {
+        for path in ["/", "/login", "/agents/a1/chat"] {
+            let page = server.get(path, &cookie).await.text().await.unwrap();
+            let expected = match palette {
+                Some(name) => {
+                    let chosen = format!("<html data-palette=\"{name}\" lang");
+                    plain.replacen("<html lang", &chosen, 1)
+                }
+                None => plain.clone(),
+            };
+            assert_eq!(page, expected, "{cookie} at {path}");
+        }
+    }
+    // Nothing else is a page.
+    let api = server.get("/api/me", "am_palette=sand").await;
+    assert!(!api.text().await.unwrap().contains("sand"));
+}
+
 async fn read_until(response: &mut Response, marker: &str) -> String {
     let mut text = String::new();
     while !text.contains(marker) {

@@ -35,7 +35,13 @@ export function Settings() {
   const agent = useAgent()
   if (agent.state === 'archived') return <Archived key={agent.id} agent={agent} />
   // Without a form, whose empty fields would look like the agent.
-  if (agent.problem) return <Archive key={agent.id} agent={agent} />
+  if (agent.problem) {
+    return (
+      <div className="column">
+        <Archive key={agent.id} agent={agent} />
+      </div>
+    )
+  }
   return <Editor key={agent.id} agent={agent} />
 }
 
@@ -104,7 +110,7 @@ function Editor({ agent }: { agent: Agent }) {
     )
   }
   return (
-    <div className="max-w-3xl space-y-12">
+    <div className="column space-y-12">
       <form
         ref={formElement}
         className="space-y-6"
@@ -220,7 +226,7 @@ function Archived({ agent }: { agent: Agent }) {
   // Without a key, there is no field for the server after a restore either.
   const unsaved = edits || accessEdits || (server.trim() && ssh?.public_key)
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="column space-y-6">
       <Notice>
         <p>This agent is archived. Restore it to use or edit it.</p>
         {unsaved && <p>Your unsaved changes are kept until then.</p>}

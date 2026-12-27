@@ -30,7 +30,7 @@ export function RoleConflict({
   useEffect(() => heading.current?.focus(), [])
   const { role } = held
   return (
-    <section className="max-w-6xl space-y-6">
+    <section className="mx-auto max-w-6xl space-y-6">
       <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">
         The file was changed outside the app
       </h2>

@@ -202,10 +202,10 @@ export function Notice({ children }: { children: ReactNode }) {
   return <div className="border-l-4 border-accent bg-accent-soft px-4 py-3">{children}</div>
 }
 
-/** The way back to the list of agents, which has a page of its own on a phone. */
+/** The way back to the list of agents, which has a page of its own on a narrow screen. */
 export function BackToAgents() {
   return (
-    <Link to="/" className={`${buttonLook('plain')} md:hidden`}>
+    <Link to="/" className={`${buttonLook('plain')} lg:hidden`}>
       All agents
     </Link>
   )
@@ -226,7 +226,7 @@ export function Tabs({
           key={to}
           to={to}
           end={end ?? false}
-          className="-mb-px flex min-h-11 items-center border-b-2 border-transparent px-2 text-muted hover:text-ink sm:px-3 aria-[current=page]:border-accent aria-[current=page]:font-medium aria-[current=page]:text-ink"
+          className="-mb-px flex min-h-11 items-center border-b-2 border-transparent px-1 text-muted min-[360px]:px-2 hover:text-ink sm:px-3 aria-[current=page]:border-accent aria-[current=page]:font-medium aria-[current=page]:text-ink"
         >
           {text}
         </NavLink>

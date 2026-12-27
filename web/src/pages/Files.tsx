@@ -8,7 +8,7 @@ export function Files() {
   const agent = useAgent()
   const archived = agent.state === 'archived'
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="column space-y-8">
       {archived && (
         <Notice>
           This agent is archived. You can download its files. To change them, restore it in{' '}

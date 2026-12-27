@@ -17,51 +17,57 @@ export function Agent() {
   useLayoutEffect(() => window.scrollTo({ top: 0 }), [pathname])
   if (!agent) {
     return (
-      <>
+      <div className="column">
         <title>AI agent manager</title>
         <BackToAgents />
         {isPending && <p className="text-muted">Loading the agent…</p>}
         {error && (
           // A wide screen shows the same next to this, with the list.
-          <div className="md:hidden">
+          <div className="lg:hidden">
             <LoadProblem error={error} retry={() => void refetch()} />
           </div>
         )}
         {agents && !error && <p>There is no such agent.</p>}
-      </>
+      </div>
     )
   }
   return (
     <>
       <title>{`${agent.name} - AI agent manager`}</title>
-      <BackToAgents />
-      <h1 className="mb-2 text-2xl font-semibold wrap-anywhere">{agent.name}</h1>
+      <div className="column">
+        <BackToAgents />
+        <h1 className="mb-2 text-2xl font-semibold wrap-anywhere lg:pr-10">{agent.name}</h1>
+      </div>
       {/* In reach at the end of a long conversation too. */}
-      <div className="sticky top-(--notice) z-10 flex bg-page">
-        <div className="flex-1">
-          <Tabs
-            label={agent.name}
-            tabs={[
-              { to: `/agents/${agent.id}/chat`, text: 'Chat' },
-              { to: `/agents/${agent.id}/notes`, text: 'Notes' },
-              { to: `/agents/${agent.id}/files`, text: 'Files' },
-              { to: `/agents/${agent.id}/settings`, text: 'Settings' },
-            ]}
-          />
+      <div className="sticky top-(--notice) z-10 bg-page">
+        <div className="column flex flex-wrap">
+          <div className="flex-1">
+            <Tabs
+              label={agent.name}
+              tabs={[
+                { to: `/agents/${agent.id}/chat`, text: 'Chat' },
+                { to: `/agents/${agent.id}/notes`, text: 'Notes' },
+                { to: `/agents/${agent.id}/files`, text: 'Files' },
+                { to: `/agents/${agent.id}/settings`, text: 'Settings' },
+              ]}
+            />
+          </div>
+          {inChat && <ChatLinks agent={agent} />}
         </div>
-        {inChat && <ChatLinks agent={agent} />}
       </div>
       <div className="space-y-6 pt-6">
         {agent.problem && (
-          <Notice>
-            <p className="wrap-anywhere">This agent cannot be read. {agent.problem}</p>
-            {/* An earlier version of the app may have left it without a file. */}
-            <p className="mt-2">
-              Its conversations, notes and files are still here. To use it again, put a correct
-              file at ~/.claude/agents/{agent.name}.md. Or archive it in the settings and create
-              another agent.
-            </p>
-          </Notice>
+          <div className="column">
+            <Notice>
+              <p className="wrap-anywhere">This agent cannot be read. {agent.problem}</p>
+              {/* An earlier version of the app may have left it without a file. */}
+              <p className="mt-2">
+                Its conversations, notes and files are still here. To use it again, put a correct
+                file at ~/.claude/agents/{agent.name}.md. Or archive it in the settings and create
+                another agent.
+              </p>
+            </Notice>
+          </div>
         )}
         <Outlet context={agent} />
       </div>

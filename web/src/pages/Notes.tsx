@@ -8,7 +8,7 @@ export function Notes() {
   const agent = useAgent()
   const archived = agent.state === 'archived'
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="column space-y-8">
       {archived && (
         <Notice>
           This agent is archived. You can read its notes. To change them, restore it in{' '}

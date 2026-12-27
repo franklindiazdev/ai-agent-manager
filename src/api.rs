@@ -867,8 +867,27 @@ fn page() -> (String, String) {
     (id, page)
 }
 
+/// The cookie in which a browser keeps the palette that the operator chose there. Browsers
+/// share cookies between the programs of one computer, so its name begins like the one of
+/// the login.
+const PALETTE_COOKIE: &str = "am_palette";
+
+/// The page in the palette of the browser, so that it never shows in other colours first.
+/// Only a name gets in there: a few lower-case letters.
+fn in_palette(page: String, headers: &HeaderMap) -> String {
+    let is_name = |name: &str| {
+        (1..=20).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_lowercase())
+    };
+    match auth::cookie_value(headers, PALETTE_COOKIE) {
+        Some(name) if is_name(name) => {
+            page.replacen("<html", &format!("<html data-palette=\"{name}\""), 1)
+        }
+        _ => page,
+    }
+}
+
 /// Everything without a route: the web interface, or 404 under `/api`.
-async fn web(method: Method, uri: Uri) -> Result<Response, ApiError> {
+async fn web(method: Method, uri: Uri, headers: HeaderMap) -> Result<Response, ApiError> {
     if auth::is_api(uri.path()) {
         return Err(ApiError::new(
             StatusCode::NOT_FOUND,
@@ -884,7 +903,10 @@ async fn web(method: Method, uri: Uri) -> Result<Response, ApiError> {
     let file = Web::get(path).filter(|_| path != "index.html");
     let (content_type, body) = match file {
         Some(file) => (file.metadata.mimetype().to_owned(), file.data),
-        None => ("text/html".to_owned(), page().1.into_bytes().into()),
+        None => {
+            let page = in_palette(page().1, &headers);
+            ("text/html".to_owned(), page.into_bytes().into())
+        }
     };
     let headers = [
         (CONTENT_TYPE, content_type),
@@ -892,4 +914,37 @@ async fn web(method: Method, uri: Uri) -> Result<Response, ApiError> {
         (X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
     Ok((headers, body).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::header::COOKIE;
+
+    /// Also true where the web interface is not built, and the page has no `<html`.
+    #[test]
+    fn only_a_name_gets_into_the_page() {
+        let page = "<!doctype html><html lang=\"en\"><head></head><html>";
+        let shown = |cookie: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(COOKIE, cookie.parse().unwrap());
+            in_palette(page.to_owned(), &headers)
+        };
+
+        assert_eq!(
+            shown("am_session=x; am_palette=midnight"),
+            "<!doctype html><html data-palette=\"midnight\" lang=\"en\"><head></head><html>"
+        );
+        for cookie in [
+            "am_palette=",
+            "am_palette=Sand",
+            "am_palette=sand2",
+            "am_palette=a\"><script>",
+            "am_palette=abcdefghijklmnopqrstu",
+            "palette=midnight",
+        ] {
+            assert_eq!(shown(cookie), page, "{cookie}");
+        }
+        assert_eq!(in_palette(page.to_owned(), &HeaderMap::new()), page);
+    }
 }

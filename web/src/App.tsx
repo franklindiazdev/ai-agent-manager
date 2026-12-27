@@ -5,6 +5,7 @@ import { FilesPart } from './components/FilesPart.tsx'
 import { Home, Layout } from './components/Layout.tsx'
 import { NotesPart } from './components/NotesPart.tsx'
 import { Agent } from './pages/Agent.tsx'
+import { AppSettings } from './pages/AppSettings.tsx'
 import { Chat, Conversations, LatestChat } from './pages/Chat.tsx'
 import { Files } from './pages/Files.tsx'
 import { General } from './pages/General.tsx'
@@ -41,6 +42,7 @@ export function App() {
               <Route path="notes" element={<NotesPart section="general" />} />
               <Route path="files" element={<FilesPart section="general" />} />
             </Route>
+            <Route path="settings" element={<AppSettings />} />
             <Route path="*" element={<NoPage />} />
           </Route>
         </Routes>
@@ -64,7 +66,7 @@ function NoPage() {
   return (
     <>
       <title>AI agent manager</title>
-      <p>
+      <p className="column">
         There is no such page.{' '}
         <Link to="/" className="text-accent underline">
           All agents

@@ -10,18 +10,22 @@ export function General() {
   return (
     <>
       <title>General - AI agent manager</title>
-      <BackToAgents />
-      <h1 className="mb-2 text-2xl font-semibold">General</h1>
-      <div className="sticky top-(--notice) z-10 bg-page">
-        <Tabs
-          label="General"
-          tabs={[
-            { to: '/general/notes', text: 'Notes' },
-            { to: '/general/files', text: 'Files' },
-          ]}
-        />
+      <div className="column">
+        <BackToAgents />
+        <h1 className="mb-2 text-2xl font-semibold lg:pr-10">General</h1>
       </div>
-      <div className="max-w-3xl pt-6">
+      <div className="sticky top-(--notice) z-10 bg-page">
+        <div className="column">
+          <Tabs
+            label="General"
+            tabs={[
+              { to: '/general/notes', text: 'Notes' },
+              { to: '/general/files', text: 'Files' },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="column pt-6">
         <Outlet />
       </div>
     </>
