@@ -1089,6 +1089,7 @@ async fn the_program_cleans_up_before_it_serves() {
         .env("AGENT_MANAGER_DATA_DIR", &data)
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();

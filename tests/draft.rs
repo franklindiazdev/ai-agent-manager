@@ -81,6 +81,7 @@ async fn app(dir: &Path, port: u16) -> App {
             runtime_dir: dir.join("runtime/agent-manager"),
             claude_bin: dir.join("claude"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port,
             allowed_hosts: Vec::new(),
         }),
@@ -756,6 +757,7 @@ fn serve(dir: &Path) -> Program {
         .env("AGENT_MANAGER_AGENTS_DIR", dir.join("agents"))
         .env("AGENT_MANAGER_CLAUDE_BIN", dir.join("claude"))
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", dir.join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

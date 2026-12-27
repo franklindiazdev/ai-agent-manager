@@ -1579,6 +1579,7 @@ fn program(config: &Config) -> tokio::process::Command {
         .env("AGENT_MANAGER_CLAUDE_BIN", &config.claude_bin)
         // The system picks a free port.
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", config.home_dir.join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdin(Stdio::null())
         .kill_on_drop(true);

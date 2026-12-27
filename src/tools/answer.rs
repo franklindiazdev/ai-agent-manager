@@ -14,10 +14,15 @@ use crate::claude::runner::read_secret;
 use crate::commands::{Finished, Limit};
 use crate::config::Config;
 use crate::sandbox::{Secret, Visit};
+use crate::ssh::Use;
 use crate::steps::{Kind, StepEnd};
 
-/// How many sites that were not reached the agent is told of. The operator sees more.
+/// How many sites that were not reached the agent is told of, and how many logins that were
+/// refused. The operator sees more.
 const MAX_NOT_REACHED: usize = 10;
+/// Fewer than that if they are longer than this together. So many sites never are, but a
+/// command can choose long names for a login.
+const MAX_NOT_REACHED_BYTES: usize = 4_000;
 /// Fewer characters of the token than this are not worth hiding: they say nothing, and
 /// many a text ends with them.
 const MIN_PART_BYTES: usize = 4;
@@ -87,6 +92,11 @@ pub(super) fn ended(
             for visit in &mut finished.visits {
                 visit.target = hidden.hide_in(&visit.target);
             }
+            for Use { login, refused } in &mut finished.ssh {
+                for text in [login, refused].into_iter().flatten() {
+                    *text = hidden.hide_in(text);
+                }
+            }
             let went_well = went_well(&finished);
             let (exit_code, reason, answer) = match about {
                 About::Command { missing } => (
@@ -116,6 +126,7 @@ pub(super) fn ended(
                 output: finished.output,
                 characters_left_out: left_out.and_then(|number| i64::try_from(number).ok()),
                 visits: finished.visits,
+                ssh: finished.ssh,
                 ..StepEnd::default()
             };
             (end, answer)
@@ -171,6 +182,7 @@ fn command_answer(finished: &Finished, missing: &[String]) -> String {
     }
     lines.extend(marked("output", finished));
     lines.extend(not_reached(&finished.visits));
+    lines.extend(refused_logins(&finished.ssh));
     lines.join("\n")
 }
 
@@ -266,14 +278,36 @@ fn not_reached(visits: &[Visit]) -> Option<String> {
         let reason = refused.as_ref()?;
         Some(format!("{target} ({reason})"))
     });
-    let mut refused: Vec<String> = refused.collect();
-    let more = refused.len().saturating_sub(MAX_NOT_REACHED);
-    refused.truncate(MAX_NOT_REACHED);
-    let more = match more {
+    a_few("Not reached", &refused.collect::<Vec<_>>())
+}
+
+/// Such as `SSH refused: root@example.com (not in the list)`. Without this, the agent would
+/// only know that the server did not let it in.
+fn refused_logins(uses: &[Use]) -> Option<String> {
+    let refused = uses.iter().filter_map(|Use { login, refused }| {
+        let reason = refused.as_ref()?;
+        Some(match login {
+            Some(login) => format!("{login} ({reason})"),
+            None => reason.clone(),
+        })
+    });
+    a_few("SSH refused", &refused.collect::<Vec<_>>())
+}
+
+/// A line with the first ones of `all`, and how many more there are.
+fn a_few(what: &str, all: &[String]) -> Option<String> {
+    let mut room = MAX_NOT_REACHED_BYTES;
+    let first = all.iter().take(MAX_NOT_REACHED).take_while(|text| {
+        let rest = room.checked_sub(text.len());
+        room = rest.unwrap_or_default();
+        rest.is_some()
+    });
+    let first: Vec<&str> = first.map(String::as_str).collect();
+    let more = match all.len() - first.len() {
         0 => String::new(),
         more => format!(", and {more} more"),
     };
-    (!refused.is_empty()).then(|| format!("Not reached: {}{more}", refused.join(", ")))
+    (!first.is_empty()).then(|| format!("{what}: {}{more}", first.join(", ")))
 }
 
 /// A path in the text can have a line break, and must not begin a line of its own.
@@ -496,6 +530,111 @@ mod tests {
             Limit::Memory
         );
         assert_eq!(answer, expected);
+    }
+
+    fn refused_login(login: Option<&str>, reason: &str) -> Use {
+        Use {
+            login: login.map(str::to_owned),
+            refused: Some(reason.to_owned()),
+        }
+    }
+
+    /// What the operator and the agent get of a command that did this with its key.
+    fn told(ssh: Vec<Use>, hidden: &Hidden) -> (Vec<Use>, String) {
+        let finished = Finished {
+            exit_code: Some(0),
+            ssh,
+            ..Finished::default()
+        };
+        let about = About::Command {
+            missing: Vec::new(),
+        };
+        let (end, answer) = ended(Outcome::Ran(finished, about), Kind::Command, hidden);
+        let Ok(answer) = answer else {
+            panic!("{end:?}");
+        };
+        (end.ssh, answer)
+    }
+
+    #[test]
+    fn a_refused_login_is_named_after_the_output() {
+        const HEAD: &str = "exit code 0, 0.0 s\nNo output.";
+        let nobody = Hidden(Vec::new());
+        let worked = Use {
+            login: Some("deploy@example.com".to_owned()),
+            refused: None,
+        };
+
+        let (stored, answer) = told(vec![worked.clone()], &nobody);
+        assert_eq!((&stored[..], &*answer), (&[worked.clone()][..], HEAD));
+
+        let uses = vec![
+            refused_login(Some("root@example.com"), "not in the list"),
+            worked,
+            refused_login(None, "the server did not prove its key"),
+        ];
+        let (stored, answer) = told(uses.clone(), &nobody);
+        assert_eq!(stored, uses);
+        let expected = format!(
+            "{HEAD}\nSSH refused: root@example.com (not in the list), the server did not prove \
+             its key"
+        );
+        assert_eq!(answer, expected);
+    }
+
+    /// The operator sees all of them.
+    #[test]
+    fn the_agent_is_told_of_a_few_refused_logins() {
+        let nobody = Hidden(Vec::new());
+        let refused = |user: &str| {
+            let uses = (0..20).map(|number| {
+                let login = format!("{user}{number}@example.com");
+                refused_login(Some(&login), "not in the list")
+            });
+            told(uses.collect(), &nobody)
+        };
+
+        let (stored, answer) = refused("user");
+        assert_eq!(stored.len(), 20);
+        let last = ", user9@example.com (not in the list), and 10 more";
+        assert!(answer.ends_with(last), "{answer}");
+
+        // The longest names that a command can choose, once each byte has its escape.
+        let long = "\\u{7f}".repeat(256);
+        let (stored, answer) = refused(&long);
+        assert_eq!(stored.len(), 20);
+        assert!(answer.len() < 5_000, "{}", answer.len());
+        let last = format!(", {long}1@example.com (not in the list), and 18 more");
+        assert!(answer.ends_with(&last), "{answer}");
+    }
+
+    /// A command chooses the name, and can have found the token in a file.
+    #[test]
+    fn a_token_in_a_user_name_is_hidden() {
+        const TOKEN: &str = "not-a-real-token-5f1c";
+        let hidden = Hidden(vec![Secret::SubscriptionToken(TOKEN.to_owned())]);
+        let unlisted =
+            |user: &str| format!("{user} on a server that is not in the list (RSA SHA256:a)");
+        let worked = |user: &str| Use {
+            login: Some(format!("{user}@example.org")),
+            refused: None,
+        };
+        let uses = |user: &str| {
+            vec![
+                refused_login(Some(&format!("{user}@example.com")), "not in the list"),
+                refused_login(None, &unlisted(user)),
+                worked(user),
+            ]
+        };
+
+        let (stored, answer) = told(uses(TOKEN), &hidden);
+
+        assert_eq!(stored, uses("[hidden]"));
+        let expected = format!(
+            "\nSSH refused: [hidden]@example.com (not in the list), {}",
+            unlisted("[hidden]")
+        );
+        assert!(answer.ends_with(&expected), "{answer}");
     }
 
     #[test]

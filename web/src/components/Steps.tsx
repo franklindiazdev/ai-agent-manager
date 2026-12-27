@@ -3,6 +3,7 @@ import { memo, useEffect, useId, useState } from 'react'
 import { useLost } from '../events.ts'
 import { useKept } from '../kept.ts'
 import {
+  MOST_SSH_USES,
   MOST_VISITS,
   type Step,
   type StepDetail,
@@ -195,7 +196,7 @@ function Detail({ step }: { step: Step }) {
 
 /** `step` can be newer than `detail`, which is only fetched again after its end. */
 function Content({ detail, step }: { detail: StepDetail; step: Step }) {
-  const { kind, state, input, output, characters_left_out, visits } = detail
+  const { kind, state, input, output, characters_left_out, visits, ssh } = detail
   const words = WORDS[kind]
   const reason = step.state === 'refused' ? null : step.reason
   return (
@@ -231,6 +232,26 @@ function Content({ detail, step }: { detail: StepDetail; step: Step }) {
           </ul>
           {visits.length >= MOST_VISITS && (
             <p className="mt-1 text-muted">There may be more. Only {MOST_VISITS} are kept.</p>
+          )}
+        </div>
+      )}
+      {ssh.length > 0 && (
+        <div>
+          <p className="text-muted">SSH</p>
+          <ul aria-label="SSH" tabIndex={0} className={`max-h-[24lh] overflow-y-auto ${IN_VIEW}`}>
+            {ssh.map(({ login, refused }, index) => (
+              <li key={index} className="wrap-anywhere">
+                {login && <code>{visible(login)}</code>}
+                {refused && (
+                  <span className="text-problem">
+                    {login && ' '}refused: {visible(refused)}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {ssh.length >= MOST_SSH_USES && (
+            <p className="mt-1 text-muted">There may be more. Only {MOST_SSH_USES} are kept.</p>
           )}
         </div>
       )}

@@ -35,6 +35,7 @@ Optional:
 
 - Chrome or Chromium, to read pages built by JavaScript. The snap version doesn't work.
 - `pdftotext` and [MarkItDown](https://github.com/microsoft/markitdown), to [read PDF and Office files](#read-pdf-and-office-files). Tested with 24.02.0 and 0.1.10.
+- A TPM 2.0 and OpenSSH 8.9 or later, to [log in to servers over SSH](#ssh). Tested with 9.6 and a TPM in software (`swtpm`). Your account must be in the group `tss`. On Debian and Ubuntu the package `tpm-udev` makes it. Run `sudo usermod -aG tss $USER` and restart the computer. After that, every program you run can use the TPM. It could use the agents' keys without the checks of the app or clear the TPM. The commands of agents can't.
 
 Older versions than the tested ones haven't been tried.
 
@@ -123,6 +124,7 @@ Some updates change the database. The app copies it to `backups/` first:
 | `before-003.db` | Titles for conversations |
 | `before-004.db` | Commands and internet. Both are off until you allow them |
 | `before-005.db` | General and files. Every agent can read General. None can add to it until you allow it |
+| `before-006.db` | SSH keys. No agent has one until you make it |
 
 If one update makes several of these changes, you only get the copy with the lowest number. If the copy fails, the app changes nothing and doesn't start. If you restore an older database and it's upgraded again, the copy with the same name is overwritten.
 
@@ -196,11 +198,23 @@ A folder must be inside your home folder or on another disk. The app refuses you
 
 #### SSH
 
-Let the agent make its own key and allow the public half on the server. Every command of the agent can read that key, so give it few rights. To take access away, delete the public half on the server.
+An agent with Commands can log in to servers with a key in the TPM of this computer. Its commands can use the key but not read it. This needs [a TPM and OpenSSH](#requirements).
+
+1. Open the agent, go to "Settings", then "SSH key" and press "Make a key".
+2. Press "Copy" and add the line to `~/.ssh/authorized_keys` on the server. Sites like GitHub have a page for it.
+3. Write the server under "Server", like `deploy@example.com` or `deploy@example.com:2222`. Press "Add". A server in your local network can't be added.
+4. The app asks the server for its host keys and shows their fingerprints. Compare them with what your provider says. On the server, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` shows one of them.
+5. Allow the server under "Internet" too. With "Only these sites", write it with its port, for example `example.com:22`. A server given as an IP address needs "All public sites". Without that, the key doesn't work for this server.
+
+The app only signs a login for a server in this list and only for the user you wrote. If a server gets new host keys, the login fails until you press "Look up again". Find out first why they changed. Then compare the new fingerprints.
+
+This works with `ssh`, `scp`, `rsync` and `git`. The app has to know which server a program is connected to. OpenSSH says that since version 8.9. Older versions and other clients like Paramiko don't, so they get no signature.
+
+An agent can also make a key in its home. Every command can read that one, so give it few rights.
 
 #### In the chat
 
-Each command, page and search is a line in the chat. Click it to see the command, its output and the sites it reached or was refused. "Stop" ends the reply and its command at once.
+Each command, page and search is a line in the chat. Click it to see the command, its output and the sites it reached or was refused. For SSH you also see each login and each refusal, up to 20. "Stop" ends the reply and its command at once.
 
 The chat doesn't show which notes and files the agent read or saved. For pages in Chrome or Chromium, it doesn't show what the scripts or the browser contact by themselves.
 
@@ -208,9 +222,12 @@ The chat doesn't show which notes and files the agent read or saved. For pages i
 
 A page or a file can contain instructions for your agent and the agent may follow them. Only the limits you set protect you.
 
-- With internet, the agent can send out everything it knows: its notes and files, General, the conversation, its folders and its SSH key. It can't send [secret files](#secret-files). "Only these sites" makes this harder but not impossible. Without internet, what it reads still goes to Claude.
+- With internet, the agent can send out everything it knows: its notes and files, General, the conversation, its folders and an SSH key in its home. It can't send [secret files](#secret-files). "Only these sites" makes this harder but not impossible. Without internet, what it reads still goes to Claude.
 - It changes your real files at once and the app keeps no copy. Only give folders that are in Git or have a copy. uv and pnpm share files between projects (hard links), so a change in one `.venv` or `node_modules` can reach your other projects.
 - What it writes can run later with all your rights, for example a `Makefile`, a `package.json` or editor settings. Check the changes before you build, run, open or commit anything. Do the same with what you download from "Files".
+- On a server in its [SSH](#ssh) list, the agent can do whatever that account may do. With internet, a command can let somebody outside log in there while it runs. That login can go on after the command and leave another key behind. Use an account with few rights. `restrict` and `command=` in `authorized_keys` help too.
+- Servers with the same host keys count as the same one, for example two that were made from one image.
+- Agents that share a folder can let each other use their SSH keys while their commands run.
 - It uses your internet address. What it started on another computer goes on after "Stop".
 - You see each command but not the contents of a script that it ran.
 - Every command is one more request to Claude. It uses more of your limits or costs more with an API key.
@@ -225,7 +242,8 @@ Git doesn't show you everything and can start programs itself:
 
 - Permissions: change them in Settings and save. This applies from the next command or page on. A running command goes on until you press "Stop". Search stays until the reply ends.
 - Changed files: use Git or your own copy. The app can't undo changes, not even in [Files](#files). Commit your work before the agent starts.
-- Installed programs: press "Remove what this agent installed" in Settings. This empties the agent's home, with its programs, settings, keys and logins. Do it too if you think the agent was tricked. Then delete the public half of its key on the server, because the key may have been copied.
+- Installed programs: press "Remove what this agent installed" in Settings. This empties the agent's home, with its programs, settings, keys and logins. Do it too if you think the agent was tricked. If it had a key in its home, delete the public half on the server, because the key may have been copied. The key in the TPM stays.
+- SSH: press "Delete the key" or remove the server in Settings. This counts at once, also for a running command. A change of "Commands" or "Internet" also counts at once for the key. An open login ends with its command. Then delete the public line on the server. If you think the agent was tricked, also look there for open logins and keys that you don't know.
 - Folders: choose another folder or turn Commands off. Then delete the folder yourself. The app never deletes folders like `~/Agents/<name>`.
 
 An archived agent runs nothing. Its notes, files, folders and home stay.
@@ -433,6 +451,7 @@ Settings are environment variables. `init`, `serve` and `install-service` must s
 | `AGENT_MANAGER_PORT` | `7420` | The port on `127.0.0.1` |
 | `AGENT_MANAGER_ALLOWED_HOSTS` | empty | Other host names for the app, separated by commas, like `agents.example` |
 | `AGENT_MANAGER_CLAUDE_BIN` | the first `claude` in `PATH`, else `~/.local/bin/claude` | The Claude Code program |
+| `AGENT_MANAGER_TPM` | `/dev/tpmrm0` | The TPM for [SSH keys](#ssh) |
 
 `install-service` writes the current settings into the service file. It never changes a file that already exists. To change a setting later, edit the file or delete it and run the command again. Then run `systemctl --user daemon-reload` and `systemctl --user restart ai-agent-manager`.
 
@@ -450,7 +469,7 @@ Only your user account can read the data folder.
 
 | Path | Content |
 |---|---|
-| `manager.db`, `manager.db-wal`, `manager.db-shm` | The database: agents, conversations, notes, the list of files and the password as a hash |
+| `manager.db`, `manager.db-wal`, `manager.db-shm` | The database: agents, conversations, notes, the list of files, SSH keys that only this TPM can use, their servers and the password as a hash |
 | `claude-token` | The token or API key |
 | `agents/` | Claude Code's files for each agent. `home/` has what its commands installed |
 | `files/` | The contents of all files, even secret ones. The names are internal, so download files in the app |
@@ -462,6 +481,8 @@ Sockets are in `$XDG_RUNTIME_DIR/agent-manager`. Without that variable, they are
 The app copies the database once a day (UTC) and keeps the last seven copies. Each one has the state from before that day's work. They're on the same disk. They don't have the contents of files, the token, the agent files, `agents/` or the folders of your agents. After you restore one, conversations go on but Claude may have lost their earlier context.
 
 Don't copy `manager.db` alone. The newest changes are often only in `manager.db-wal`.
+
+An [SSH key](#ssh) only works with the TPM of this computer. On another computer or after the TPM was cleared, delete the key in Settings and make a new one. The list of servers is deleted with the key. Add the servers again and put the new line on each of them. A restore on this computer can bring back a key that you deleted.
 
 The commands below use the default folders and the service. Copy each block as a whole. If a step fails, the app stays stopped and your data is still in its place or in the new `replaced` folder. You can run the block again. If you start the app by hand, stop it with Ctrl+C, skip the `stop` line and end with `~/.local/bin/ai-agent-manager serve`.
 
@@ -561,6 +582,7 @@ What you did since the restore is now in the new `replaced-…` folder. Files th
 1. Mark your secret files again before you write to an agent. Until then, agents can read them.
 2. Check what each agent may use, including "May add to General". It's as it was at the time of the copy.
 3. Import agents that are newer than the copy. Their agent files are still there.
+4. SSH keys and servers that you deleted after the copy are back. Delete them again.
 
 ## Remove
 
@@ -582,6 +604,8 @@ These stay until you delete them:
 - The working folders, like those in `~/Agents`.
 - The agent files in `~/.claude/agents`.
 - MarkItDown. Remove it with `rm -r ~/.local/share/markitdown`.
+- The public lines of SSH keys on your servers.
+- Your account in the group `tss`. Take it out with `sudo gpasswd -d $USER tss`.
 
 If only this app needed it, run `loginctl disable-linger`. The token stays valid until it expires or you revoke it.
 
@@ -607,6 +631,8 @@ If only this app needed it, run `loginctl disable-linger`. The token stays valid
 | `… does not exist`, about a folder of an agent | Working folder: press "Check folders again" in Settings to make an empty one or choose another. Other folders: put the folder back or remove it in Settings |
 | `A Git repository was moved or replaced` | See [Git repositories](#git-repositories). If you don't know who did it, check the repository before you use Git there |
 | `Read-only file system` | The agent can only read that folder, system file or protected `.git`. See [Git repositories](#git-repositories) |
+| `This computer has no TPM that the app can find` | It's often switched off in the firmware settings, where it can be called fTPM or PTT |
+| `The app can't open the TPM` | Your account isn't in the group `tss` or you haven't restarted the computer since. See [Requirements](#requirements) |
 | `PDF files need pdftotext, which is not installed`, `… files need MarkItDown, which is not installed` | [Install it](#read-pdf-and-office-files) |
 | `MarkItDown in … cannot be used, because …` | The rest of the message says why. Remove that folder and [install it](#read-pdf-and-office-files) again |
 | `Agents cannot read this document, because it has no text` | It's probably a scan. Upload its pages as pictures. `pdftoppm -png scan.pdf page` makes one of each page |
@@ -626,7 +652,7 @@ If only this app needed it, run `loginctl disable-linger`. The token stays valid
 
 ## Tests
 
-These need Bubblewrap, the systemd user services, Git and Python 3. Some need Chrome. They don't use the token or the internet. Without `pdftotext`, the PDF tests check nothing.
+These need Bubblewrap, the systemd user services, Git, the OpenSSH client and Python 3. Some need Chrome. They don't use the token or the internet. Without `pdftotext`, the PDF tests check nothing.
 
 ```sh
 cargo test
@@ -644,6 +670,9 @@ cargo test --test real_net -- --ignored --nocapture --test-threads=1
 
 # needs MarkItDown
 MARKITDOWN_VENV=~/.local/share/markitdown cargo test --test documents -- --ignored
+
+# needs swtpm and sshd
+cargo test --test ssh_tpm --test ssh_api --test ssh_real -- --ignored
 
 # talks to the real Claude with your token, which counts toward your limits
 cargo test --test real_claude -- --ignored --test-threads=1

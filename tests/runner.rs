@@ -68,6 +68,7 @@ impl Harness {
                 runtime_dir: tmp.path().join("run"),
                 claude_bin,
                 self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+                tpm: PathBuf::new(),
                 port: 0,
                 allowed_hosts: Vec::new(),
             }),

@@ -4,13 +4,16 @@ use std::path::PathBuf;
 use anyhow::Context;
 
 const DEFAULT_PORT: u16 = 7420;
+/// With the resource manager of the kernel, so that other programs can use the TPM, too.
+const DEFAULT_TPM: &str = "/dev/tpmrm0";
 /// The names of all settings in the environment, and whether each is a path.
-const SETTINGS: [(&str, bool); 5] = [
+const SETTINGS: [(&str, bool); 6] = [
     ("AGENT_MANAGER_DATA_DIR", true),
     ("AGENT_MANAGER_AGENTS_DIR", true),
     ("AGENT_MANAGER_PORT", false),
     ("AGENT_MANAGER_ALLOWED_HOSTS", false),
     ("AGENT_MANAGER_CLAUDE_BIN", true),
+    ("AGENT_MANAGER_TPM", true),
 ];
 
 pub struct Config {
@@ -31,6 +34,8 @@ pub struct Config {
     pub claude_bin: PathBuf,
     /// This program, which also has parts that run in and next to a sandbox.
     pub self_bin: PathBuf,
+    /// The TPM for the SSH keys of the agents: a device, or the socket of `swtpm`.
+    pub tpm: PathBuf,
 }
 
 impl Config {
@@ -132,6 +137,7 @@ impl Config {
             allowed_hosts,
             claude_bin,
             self_bin: std::env::current_exe().context("cannot find the path of this program")?,
+            tpm: var("AGENT_MANAGER_TPM").map_or_else(|| DEFAULT_TPM.into(), PathBuf::from),
         })
     }
 }
@@ -166,6 +172,7 @@ mod tests {
         assert!(config.allowed_hosts.is_empty());
         assert_eq!(config.claude_bin, PathBuf::from("/h/.local/bin/claude"));
         assert_eq!(config.self_bin, std::env::current_exe().unwrap());
+        assert_eq!(config.tpm, PathBuf::from("/dev/tpmrm0"));
     }
 
     #[test]
@@ -180,6 +187,7 @@ mod tests {
                 "one.example, two.example:8000,",
             ),
             ("AGENT_MANAGER_CLAUDE_BIN", "/c"),
+            ("AGENT_MANAGER_TPM", "/t"),
         ])
         .unwrap();
 
@@ -188,6 +196,7 @@ mod tests {
         assert_eq!(config.port, 8000);
         assert_eq!(config.allowed_hosts, ["one.example", "two.example:8000"]);
         assert_eq!(config.claude_bin, PathBuf::from("/c"));
+        assert_eq!(config.tpm, PathBuf::from("/t"));
     }
 
     #[test]

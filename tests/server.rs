@@ -38,6 +38,7 @@ fn config(dir: PathBuf, port: u16) -> Config {
         agents_dir: dir.join("agents"),
         claude_bin: dir.join("claude"),
         self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+        tpm: PathBuf::new(),
         runtime_dir: dir.join("run"),
         data_dir: dir,
         port,
@@ -676,6 +677,7 @@ fn serve(tmp: &TempDir) -> Command {
         .env("XDG_RUNTIME_DIR", tmp.path())
         // The system picks a free port.
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdin(Stdio::null());
     command

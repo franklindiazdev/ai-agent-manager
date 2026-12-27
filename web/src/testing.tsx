@@ -11,6 +11,7 @@ import type { StoredFile } from './files.ts'
 import { type Question, newFormatter } from './format.ts'
 import { forgetKept } from './kept.ts'
 import type { Note } from './notes.ts'
+import type { Ssh } from './ssh.ts'
 import type { Step } from './steps.ts'
 
 // For a computer that is busy with something else. See also `vite.config.ts`.
@@ -139,6 +140,11 @@ export function access(fields: Partial<StoredAccess> = {}): StoredAccess {
     folder_problems: {},
     ...fields,
   }
+}
+
+/** What an agent has for SSH, which is nothing at first. */
+export function ssh(fields: Partial<Ssh> = {}): Ssh {
+  return { public_key: null, servers: [], ...fields }
 }
 
 /** A note that `agent()` wrote, unless the fields say otherwise. */
@@ -324,6 +330,7 @@ beforeEach(() => {
     'GET /api/agents/importable': () => [200, []],
     'GET /api/agents/1/access': () => [200, access()],
     'GET /api/agents/1/home': () => [200, { bytes: 0 }],
+    'GET /api/agents/1/ssh': () => [200, ssh()],
     'GET /api/system': () => [200, { commands: null, browser: true, documents: [] }],
   }
   FakeEventSource.all = []

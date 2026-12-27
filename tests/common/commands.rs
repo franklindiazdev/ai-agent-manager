@@ -62,7 +62,7 @@ impl Agent {
         }
     }
 
-    /// A command in the working folder, without internet.
+    /// A command in the working folder, without internet and without a key for SSH.
     pub fn job(&self, command: &str) -> Job {
         Job {
             agent_id: self.id.clone(),
@@ -70,6 +70,7 @@ impl Agent {
             folders: vec![checked(&self.work_dir, true)],
             view: None,
             gate: None,
+            ssh: None,
             time_limit: PATIENCE,
             limits: limits(),
         }
@@ -116,6 +117,7 @@ pub fn config(root: &Path) -> Config {
         runtime_dir: root.join("run"),
         claude_bin: root.join("claude"),
         self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+        tpm: PathBuf::new(),
         port: 0,
         allowed_hosts: Vec::new(),
     }

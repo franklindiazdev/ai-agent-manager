@@ -38,6 +38,7 @@ use crate::events::{Event, Events};
 use crate::files;
 use crate::notes::{self, Mark, Note, NoteError};
 use crate::section::Section;
+use crate::ssh;
 use crate::steps::{self, StepDetail};
 use crate::tools::Queues;
 
@@ -171,6 +172,7 @@ fn routes(app: App, every: Duration) -> Router {
         .route("/api/conversations/{id}", delete(delete_conversation))
         .route("/api/steps/{id}", get(get_step))
         .merge(files::api::routes())
+        .merge(ssh::api::routes())
         // Applies to the routes above it, so new routes go above this line.
         .method_not_allowed_fallback(method_not_allowed)
         .fallback(web)

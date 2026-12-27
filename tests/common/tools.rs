@@ -89,7 +89,7 @@ impl Chat {
     /// Everything that the database has about steps.
     pub async fn stored(&self) -> String {
         let select = "SELECT group_concat(
-                          concat_ws(' ', input, output, reason, visits, folders_left_out)
+                          concat_ws(' ', input, output, reason, visits, folders_left_out, ssh)
                       ) FROM steps";
         let stored = self
             .app

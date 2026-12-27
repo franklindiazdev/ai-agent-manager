@@ -17,7 +17,7 @@ use crate::files;
 use crate::pages;
 use crate::run_folder::{CHANNEL, contents};
 use crate::sandbox::inside::{Mount, START, Start};
-use crate::sandbox::{CHANNEL_DIR, PROXY_ADDRESS, isolation, system_program};
+use crate::sandbox::{AGENT_SOCKET, CHANNEL_DIR, PROXY_ADDRESS, isolation, system_program};
 use crate::words::quoted;
 use crate::zone::Zone;
 
@@ -61,11 +61,10 @@ const OWN_FILES: &[(&str, &str)] = &[
         "nsswitch.conf",
         "passwd: files\ngroup: files\nhosts: files\n",
     ),
-    (
-        "ssh/ssh_config",
-        "Host *\n    ProxyCommand /opt/agent/bin/ai-agent-manager connect %h %p\n",
-    ),
 ];
+
+/// `ssh` does not know the variables for the proxy.
+const SSH_CONFIG: &str = "Host *\n    ProxyCommand /opt/agent/bin/ai-agent-manager connect %h %p\n";
 
 /// The programs that `browser` looks for, and the folder that each one needs besides
 /// `/usr`. A browser from a snap does not run in a sandbox like this.
@@ -175,7 +174,7 @@ pub(super) fn set_up(
         arguments.add(["--tmpfs", PRIVATE_KEYS]);
     }
     let etc = run.join("etc");
-    for (name, content) in own_files() {
+    for (name, content) in own_files(job) {
         write(&etc.join(&name), content)?;
         arguments.mount("--ro-bind", &etc.join(&name), &Path::new("/etc").join(name));
     }
@@ -330,7 +329,7 @@ fn open(folder: &Path) -> io::Result<File> {
 }
 
 /// Files of `/etc` with their content.
-fn own_files() -> Vec<(String, String)> {
+fn own_files(job: &Job) -> Vec<(String, String)> {
     // The account is the same inside as outside, so that files have the right owner.
     // SAFETY: only return numbers and cannot fail.
     let (user, group) = unsafe { (libc::geteuid(), libc::getegid()) };
@@ -343,6 +342,17 @@ fn own_files() -> Vec<(String, String)> {
     ];
     let others = OWN_FILES.iter();
     files.extend(others.map(|(name, content)| (name.to_string(), content.to_string())));
+    let mut ssh_config = SSH_CONFIG.to_owned();
+    if let Some(agent) = &job.ssh {
+        // For programs that do not pass on their variables. `IdentityAgent` would win over the
+        // variable, so without the test, `ssh` would not ask an agent that a command starts.
+        ssh_config += &format!(
+            "Match exec \"test -z $SSH_AUTH_SOCK\"\n    IdentityAgent {CHANNEL_DIR}/{AGENT_SOCKET}\n"
+        );
+        let known_hosts = agent.known_hosts().to_owned();
+        files.push(("ssh/ssh_known_hosts".to_owned(), known_hosts));
+    }
+    files.push(("ssh/ssh_config".to_owned(), ssh_config));
     files
 }
 
@@ -384,6 +394,9 @@ fn variables(job: &Job) -> Vec<(&'static str, String)> {
         // output. An agent that needs the warnings can unset this. An option for only this
         // warning would stop older versions of Node.
         variables.push(("NODE_NO_WARNINGS", "1".to_owned()));
+    }
+    if job.ssh.is_some() {
+        variables.push(("SSH_AUTH_SOCK", format!("{CHANNEL_DIR}/{AGENT_SOCKET}")));
     }
     variables
 }

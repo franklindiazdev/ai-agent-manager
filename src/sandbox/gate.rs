@@ -277,10 +277,7 @@ impl Gate {
     /// be unusual in it are its characters. This does not count as a visit.
     pub async fn refusal(&self, host: &str, port: u16) -> Option<String> {
         let Some(target) = Target::parse(&format!("{host}:{port}"), None) else {
-            return Some(format!(
-                "{host} cannot be reached, because between the dots of a name, only letters, \
-                 digits and hyphens are allowed."
-            ));
+            return Some(unusual_name(host));
         };
         let mut allowed = self.judge_name(&target);
         // Nobody else is asked for these.
@@ -293,6 +290,23 @@ impl Gate {
         let reason = allowed.err()?;
         let target = target.to_string();
         Some(Refused { target, reason }.to_string())
+    }
+
+    /// The addresses of a host, without brackets, if a connection to all of them is allowed.
+    /// For a connection that another program makes: it has to go to one of these, and not to
+    /// the name. An error is a sentence. This does not count as a visit.
+    pub async fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+        let written = match host.contains(':') {
+            true => format!("[{host}]:{port}"),
+            false => format!("{host}:{port}"),
+        };
+        let Some(target) = Target::parse(&written, None) else {
+            return Err(unusual_name(host));
+        };
+        self.checked(&target).await.map_err(|reason| {
+            let target = target.to_string();
+            Refused { target, reason }.to_string()
+        })
     }
 
     /// The rules that need no lookup. That already tells the name to servers elsewhere.
@@ -315,6 +329,17 @@ impl Gate {
     }
 
     async fn open(&self, target: &Target) -> Result<TcpStream, Refusal> {
+        for address in self.checked(target).await? {
+            let connecting = timeout(CONNECT_TIME_LIMIT, TcpStream::connect(address));
+            if let Ok(Ok(server)) = connecting.await {
+                return Ok(server);
+            }
+        }
+        Err(Refusal::NoAnswer)
+    }
+
+    /// The rules for a target, up to the connection. Gives the addresses to connect to.
+    async fn checked(&self, target: &Target) -> Result<Vec<SocketAddr>, Refusal> {
         self.judge_name(target)?;
         let Target { host, port } = target;
         let (found, ()) = tokio::join!(self.look_up(host, *port), self.look_up_app(*port));
@@ -330,13 +355,7 @@ impl Gate {
         if found.iter().any(|(_, allowed)| !allowed) {
             return Err(Refusal::NotPublic);
         }
-        for (address, _) in found {
-            let connecting = timeout(CONNECT_TIME_LIMIT, TcpStream::connect(address));
-            if let Ok(Ok(server)) = connecting.await {
-                return Ok(server);
-            }
-        }
-        Err(Refusal::NoAnswer)
+        Ok(found.into_iter().map(|(address, _)| address).collect())
     }
 
     /// The addresses of a host, each with whether it may be reached. None if it is
@@ -524,6 +543,13 @@ impl fmt::Display for Refused {
             _ => write!(f, "{target} is {reason}."),
         }
     }
+}
+
+fn unusual_name(host: &str) -> String {
+    format!(
+        "{host} cannot be reached, because between the dots of a name, only letters, \
+         digits and hyphens are allowed."
+    )
 }
 
 /// The target for the log. The text comes from the sandbox, so it is only shown
@@ -722,6 +748,55 @@ mod tests {
             ["10.0.0.1", "::1", "localhost", "1.1.1.1"]
         );
         assert!(gates.iter().all(|gate| gate.visits().is_empty()));
+    }
+
+    #[tokio::test]
+    async fn addresses_are_only_given_if_all_may_be_reached() {
+        let lookup = |host: &str, port| {
+            let found: &[&str] = match host {
+                "public.example" => &["1.1.1.1", "2606:4700::1111"],
+                "nas.example" => &["1.1.1.1", "192.168.1.5"],
+                "manager.example" => &["9.9.9.9"],
+                "mail.example" => &["1.1.1.1"],
+                "fd00::1" => &["fd00::1"],
+                _ => &[],
+            };
+            let address = |text: &&str| {
+                let address: IpAddr = text.parse().unwrap();
+                (SocketAddr::new(address, port), is_public(address))
+            };
+            found.iter().map(address).collect()
+        };
+        let gate = Gate::with_lookup(Reach::Public, owned(&["manager.example:8000"]), lookup);
+
+        let found = gate.addresses("public.example", 22).await;
+        let public = ["1.1.1.1:22", "[2606:4700::1111]:22"].map(|text| text.parse().unwrap());
+        assert_eq!(found, Ok(public.to_vec()));
+
+        let local = "is in the local network or not public.";
+        for (host, port, expected) in [
+            ("nas.example", 22, format!("nas.example:22 {local}")),
+            (
+                "manager.example",
+                22,
+                "manager.example:22 is this app.".to_owned(),
+            ),
+            (
+                "no.example",
+                22,
+                "no.example:22 could not be found.".to_owned(),
+            ),
+            (
+                "mail.example",
+                25,
+                "mail.example:25 cannot be reached, because port 25 is closed.".to_owned(),
+            ),
+            // Without brackets, as in a login.
+            ("fd00::1", 22, format!("[fd00::1]:22 {local}")),
+        ] {
+            assert_eq!(gate.addresses(host, port).await, Err(expected), "{host}");
+        }
+        assert!(gate.visits().is_empty());
     }
 
     #[tokio::test]

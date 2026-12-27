@@ -190,6 +190,7 @@ pub async fn convert(
         folders: Vec::new(),
         view: None,
         gate: None,
+        ssh: None,
         time_limit: limits.time,
         limits: commands::Limits {
             memory: limits.memory,

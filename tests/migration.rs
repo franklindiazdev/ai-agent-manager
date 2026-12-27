@@ -126,6 +126,21 @@ fn fourth_version() -> TempDir {
     tmp
 }
 
+/// A data folder of the version before SSH, with a step of a reply.
+fn fifth_version() -> TempDir {
+    let tmp = fourth_version();
+    let c = Connection::open(database(&tmp)).unwrap();
+    c.execute_batch(include_str!("../src/migrations/005.sql"))
+        .unwrap();
+    c.pragma_update(None, "user_version", 5).unwrap();
+    c.execute_batch(
+        "INSERT INTO steps (id, message_id, kind, place, input, state, created_at)
+             VALUES ('s1', 'm1', 'command', 0, 'ls', 'done', '2026-12-26T00:00:00Z');",
+    )
+    .unwrap();
+    tmp
+}
+
 fn number(path: &Path, sql: &str) -> i64 {
     let c = Connection::open(path).unwrap();
     c.query_row(sql, [], |row| row.get(0)).unwrap()
@@ -150,6 +165,7 @@ fn app(db: Db, tmp: &TempDir) -> App {
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port: 0,
             allowed_hosts: Vec::new(),
         }),
@@ -280,7 +296,7 @@ async fn an_agent_from_before_the_update_may_use_nothing() {
     let app = app(Db::open(&database(&tmp)).unwrap(), &tmp);
 
     assert_eq!(content(&database(&tmp)), before);
-    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 5);
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
     for (id, work_dir) in [("a1", "home/Agents/helper"), ("a2", "home/Agents/old")] {
         let access = access::get(&app, id).await.unwrap();
         let expected = json!({
@@ -406,6 +422,19 @@ async fn after_the_update_no_agent_may_add_to_general() {
 }
 
 #[test]
+fn a_step_from_before_the_update_has_used_no_key() {
+    let tmp = fifth_version();
+
+    drop(Db::open(&database(&tmp)).unwrap());
+
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
+    let unused = "SELECT count(*) FROM steps WHERE id = 's1' AND ssh = '[]'";
+    assert_eq!(number(&database(&tmp), unused), 1);
+    let copy = tmp.path().join("backups/before-006.db");
+    assert_eq!(number(&copy, "PRAGMA user_version"), 5);
+}
+
+#[test]
 fn a_database_is_copied_before_it_is_changed() {
     let tmp = first_version();
     let backups = tmp.path().join("backups");
@@ -467,6 +496,7 @@ fn no_copy_means_no_change() {
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))
         .env("XDG_RUNTIME_DIR", tmp.path())
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .output()
         .unwrap();
 
@@ -480,5 +510,5 @@ fn no_copy_means_no_change() {
     std::fs::remove_file(tmp.path().join("backups")).unwrap();
     Db::open(&database(&tmp)).unwrap();
     assert_first_version(&copy(&tmp));
-    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 5);
+    assert_eq!(number(&database(&tmp), "PRAGMA user_version"), 6);
 }

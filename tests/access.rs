@@ -47,6 +47,7 @@ fn config(tmp: &TempDir) -> Config {
         runtime_dir: home.join("Runtime/agent-manager"),
         claude_bin: home.join("Programs/claude"),
         self_bin: home.join("Tools/ai-agent-manager"),
+        tpm: PathBuf::new(),
         home_link: None,
         path_dirs: Vec::new(),
         home_dir: home,
@@ -621,6 +622,33 @@ fn a_site_covers_what_is_below_it() {
     let site = Site::parse("example.com:22").unwrap();
     assert!(site.covers("example.com", 22) && site.covers("git.example.com", 22));
     assert!(!site.covers("example.com", 443) && !site.covers("example.com", 80));
+}
+
+#[test]
+fn the_internet_of_an_agent_decides_what_it_reaches() {
+    let sites = ["example.com", "example.com:22"].map(|site| Site::parse(site).unwrap());
+    let with = |internet| Access {
+        commands: true,
+        internet,
+        sites: sites.to_vec(),
+        work_dir: PathBuf::new(),
+        folders: Vec::new(),
+        general: false,
+        repos: Default::default(),
+    };
+    for (host, port, by_sites) in [
+        ("example.com", 22, true),
+        ("git.example.com", 443, true),
+        ("example.com", 2222, false),
+        ("example.org", 22, false),
+        // A site cannot be an address.
+        ("203.0.113.7", 22, false),
+        ("2001:db8::1", 22, false),
+    ] {
+        let reached = [Internet::None, Internet::Sites, Internet::Public]
+            .map(|internet| with(internet).reaches(host, port));
+        assert_eq!(reached, [false, by_sites, true], "{host}:{port}");
+    }
 }
 
 #[tokio::test]

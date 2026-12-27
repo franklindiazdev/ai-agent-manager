@@ -20,6 +20,7 @@ use crate::chat::Running;
 use crate::claude::prompt::SEARCH;
 use crate::events::Event;
 pub use crate::sandbox::Visit;
+use crate::ssh::Use;
 
 const MAX_TITLE_CHARS: usize = 200;
 /// What `Step::from_row` reads.
@@ -135,6 +136,8 @@ pub struct StepDetail {
     /// line that says so in that place, but a program can print the same line.
     pub characters_left_out: Option<i64>,
     pub visits: Vec<Visit>,
+    /// What the command did with the key of its agent.
+    pub ssh: Vec<Use>,
 }
 
 /// How a step begins.
@@ -158,6 +161,7 @@ pub struct StepEnd {
     /// See [`StepDetail::characters_left_out`].
     pub characters_left_out: Option<i64>,
     pub visits: Vec<Visit>,
+    pub ssh: Vec<Use>,
     pub duration_ms: Option<i64>,
 }
 
@@ -234,6 +238,7 @@ pub async fn running(app: &App, step_id: &str, folders_left_out: &[String]) -> a
 pub async fn finish(app: &App, step_id: &str, end: StepEnd) -> anyhow::Result<()> {
     let (own, step_id) = (app.clone(), step_id.to_owned());
     let visits = serde_json::to_string(&end.visits)?;
+    let ssh = serde_json::to_string(&end.ssh)?;
     app.db
         .call(move |c| {
             // If the end of the reply could not be stored, the step is still open here.
@@ -243,7 +248,7 @@ pub async fn finish(app: &App, step_id: &str, end: StepEnd) -> anyhow::Result<()
             }
             let update = "UPDATE steps SET state = ?2, exit_code = ?3, reason = ?4, output = ?5,
                                            visits = ?6, duration_ms = ?7,
-                                           characters_left_out = ?8
+                                           characters_left_out = ?8, ssh = ?9
                           WHERE id = ?1 AND state IN ('waiting', 'running')";
             let values = params![
                 step_id,
@@ -253,7 +258,8 @@ pub async fn finish(app: &App, step_id: &str, end: StepEnd) -> anyhow::Result<()
                 end.output,
                 visits,
                 end.duration_ms,
-                end.characters_left_out
+                end.characters_left_out,
+                ssh
             ];
             change(c, &own, update, values)?;
             Ok(())
@@ -290,7 +296,7 @@ pub async fn detail(app: &App, step_id: &str) -> anyhow::Result<Option<StepDetai
     app.db
         .call(move |c| {
             let select = format!(
-                "SELECT {COLUMNS}, output, characters_left_out, visits, message_id,
+                "SELECT {COLUMNS}, output, characters_left_out, visits, ssh, message_id,
                         (SELECT body FROM messages WHERE messages.id = message_id) AS reply
                  FROM steps WHERE id = ?1"
             );
@@ -301,18 +307,21 @@ pub async fn detail(app: &App, step_id: &str) -> anyhow::Result<Option<StepDetai
                     output: row.get("output")?,
                     characters_left_out: row.get("characters_left_out")?,
                     visits: Vec::new(),
+                    ssh: Vec::new(),
                 };
-                let others: [String; 3] = [
+                let others: [String; 4] = [
                     row.get("visits")?,
+                    row.get("ssh")?,
                     row.get("message_id")?,
                     row.get("reply")?,
                 ];
                 Ok((detail, others))
             });
-            let Some((mut detail, [visits, message_id, reply])) = found.optional()? else {
+            let Some((mut detail, [visits, ssh, message_id, reply])) = found.optional()? else {
                 return Ok(None);
             };
             detail.visits = serde_json::from_str(&visits)?;
+            detail.ssh = serde_json::from_str(&ssh)?;
             // As in the list of messages.
             if !is_being_written(&own, &message_id) {
                 show_unfinished(slice::from_mut(&mut detail.step), &reply);
@@ -569,5 +578,38 @@ impl Calls<'_> {
 fn log_failure(stored: anyhow::Result<()>) {
     if let Err(error) = stored {
         eprintln!("cannot store a step: {error:#}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::db::Db;
+
+    /// Whoever reads a column goes through all that are before it. Otherwise a list of steps
+    /// would read all of the outputs, which it does not have.
+    #[tokio::test]
+    async fn long_texts_that_no_list_needs_come_last_in_the_table() {
+        let tmp = TempDir::new().unwrap();
+        let db = Db::open(&tmp.path().join("manager.db")).unwrap();
+        let table = db.call(|c| {
+            let select = "SELECT name FROM pragma_table_info('steps') ORDER BY cid";
+            let mut select = c.prepare(select)?;
+            let names = select.query_map([], |row| row.get(0))?;
+            Ok(names.collect::<Result<Vec<String>, _>>()?)
+        });
+        let table = table.await.unwrap();
+        let place = |name: &str| {
+            let place = table.iter().position(|column| column == name);
+            place.unwrap_or_else(|| panic!("the table has no column {name}"))
+        };
+
+        let first_long = place("visits").min(place("output")).min(place("ssh"));
+        // `of_conversation` reads `message_id` besides them.
+        for name in COLUMNS.split(',').map(str::trim).chain(["message_id"]) {
+            assert!(place(name) < first_long, "a list would read past {name}");
+        }
     }
 }

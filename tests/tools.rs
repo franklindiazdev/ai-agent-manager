@@ -1,6 +1,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -50,6 +51,7 @@ fn harness() -> Harness {
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port: 0,
             allowed_hosts: Vec::new(),
         }),
@@ -897,6 +899,7 @@ async fn serve_removes_what_an_earlier_run_left() {
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("AGENT_MANAGER_DATA_DIR", &data)
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
@@ -953,6 +956,7 @@ async fn a_leftover_that_stays_does_not_keep_the_others() {
         .env("AGENT_MANAGER_DATA_DIR", &data)
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

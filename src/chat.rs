@@ -914,6 +914,7 @@ mod tests {
                 allowed_hosts: Vec::new(),
                 claude_bin: PathBuf::new(),
                 self_bin: PathBuf::new(),
+                tpm: PathBuf::new(),
             }),
             db,
             events: Events::default(),

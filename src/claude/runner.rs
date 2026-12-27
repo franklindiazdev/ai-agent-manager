@@ -33,6 +33,7 @@ use crate::api::App;
 use crate::commands::browser;
 use crate::run_folder::{self, RunFolder};
 use crate::sandbox::{self, Gate, PROXY_SOCKET, Reach, Sandbox, SandboxSpec, Secret};
+use crate::ssh;
 use crate::tools::{Channel, SessionContext, open_channel};
 use crate::words;
 use crate::zone::Zone;
@@ -405,7 +406,10 @@ async fn turn_job(
     let folders = spawn_blocking(move || usable_folders(&config, &access)).await?;
     // Asked once, because it can change: what the agent is told has to fit its tools.
     let tools = tools(&req.access, app.no_commands.reason().is_none());
-    let managed = managed(&req.access, &folders, &tools, browser().is_some());
+    let grant = ssh::grant(app, &req.agent_id).await?;
+    let servers = grant.map(|grant| grant.servers).unwrap_or_default();
+    let servers: Vec<String> = servers.iter().map(|it| it.login.to_string()).collect();
+    let managed = managed(&req.access, &folders, &tools, browser().is_some(), &servers);
     write_json(
         &channel.dir.join("agents.json"),
         &agents_json(&req.role, &tools, &managed),

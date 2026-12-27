@@ -12,7 +12,8 @@ const ATTACK = '<img src=x onerror="document.title = 1">'
 
 function detail(fields: object = {}) {
   const input = 'python3 compare.py prices.csv'
-  return { ...step(), input, output: 'ok\n', characters_left_out: null, visits: [], ...fields }
+  const reached = { visits: [], ssh: [] }
+  return { ...step(), input, output: 'ok\n', characters_left_out: null, ...reached, ...fields }
 }
 
 /** Shows the steps. The returned function shows others in their place. */
@@ -320,6 +321,58 @@ test.each([
   await userEvent.click(line())
   await screen.findByText('s48.example')
   const more = screen.queryByText('There may be more. Only 50 are kept.')
+  expect(more !== null).toBe(says)
+})
+
+test('shows what a command did with the key', async () => {
+  const unlisted = 'root on a server that is not in the list (ED25519 SHA256:abc)'
+  const ssh = [
+    { login: 'deploy@example.com', refused: null },
+    { login: 'root@example.com', refused: 'not in the list' },
+    { login: null, refused: unlisted },
+  ]
+  const visits = [{ target: 'example.com:22', refused: null }]
+  answer(DETAIL, [200, detail({ visits, ssh })])
+  show(step())
+  await userEvent.click(line())
+  const list = await screen.findByRole('list', { name: 'SSH' })
+  const uses = within(list).getAllByRole('listitem')
+  expect(uses.map((use) => use.textContent)).toEqual([
+    'deploy@example.com',
+    'root@example.com refused: not in the list',
+    `refused: ${unlisted}`,
+  ])
+  const sites = screen.getByRole('list', { name: 'Sites' })
+  expect(sites.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+test('makes hidden characters visible in a use of the key', async () => {
+  const ssh = [{ login: 'a\u202eb@example.com', refused: 'c\u202ed' }]
+  answer(DETAIL, [200, detail({ ssh })])
+  show(step())
+  await userEvent.click(line())
+  const list = await screen.findByRole('list', { name: 'SSH' })
+  expect(list.textContent).toBe('a⟨U+202E⟩b@example.com refused: c⟨U+202E⟩d')
+})
+
+test('has no list of uses of the key if there was none', async () => {
+  answer(DETAIL, [200, detail()])
+  show(step())
+  await userEvent.click(line())
+  await screen.findByRole('group', { name: 'Output' })
+  expect(screen.queryByRole('list', { name: 'SSH' })).toBeNull()
+})
+
+test.each([
+  [19, false],
+  [20, true],
+])('with %i uses of the key, says that there may be more: %s', async (count, says) => {
+  const use = (_: unknown, n: number) => ({ login: `u${n}@example.com`, refused: null })
+  answer(DETAIL, [200, detail({ ssh: Array.from({ length: count }, use) })])
+  show(step())
+  await userEvent.click(line())
+  await screen.findByText('u18@example.com')
+  const more = screen.queryByText('There may be more. Only 20 are kept.')
   expect(more !== null).toBe(says)
 })
 

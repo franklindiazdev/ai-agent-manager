@@ -29,6 +29,7 @@ use tokio::time::{Instant, sleep, timeout};
 
 pub mod commands;
 pub mod pages;
+pub mod ssh;
 pub mod tools;
 
 pub const PASSWORD: &str = "correct horse";
@@ -82,6 +83,7 @@ pub async fn start_as(chats: Chats, prepare: impl FnOnce(&mut App)) -> Server {
             runtime_dir: tmp.path().join("run"),
             claude_bin: repository("tests/fake-claude"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port,
             allowed_hosts: Vec::new(),
         }),

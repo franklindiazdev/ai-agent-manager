@@ -32,7 +32,10 @@ use crate::documents::{Converter, Format};
 use crate::events::Event;
 use crate::run_folder::{self, CHANNEL, RunFolder};
 use crate::sandbox::watch::{AT_MEMORY_LIMIT, OUT_OF_MEMORY};
-use crate::sandbox::{self, Gate, PROXY_SOCKET, Sandbox, Visit, keep_open, serve_proxy};
+use crate::sandbox::{
+    self, AGENT_SOCKET, Gate, PROXY_SOCKET, Sandbox, Visit, keep_open, serve_proxy,
+};
+use crate::ssh::{Agent, Use, serve_agent};
 use crate::words::quoted;
 
 mod limits;
@@ -92,6 +95,9 @@ pub struct Job {
     pub view: Option<PathBuf>,
     /// Without one, there is no network.
     pub gate: Option<Gate>,
+    /// Lets a command log in over SSH with the key of its agent. A page or a document gets
+    /// none.
+    pub ssh: Option<Agent>,
     /// Counts from the start of the program.
     pub time_limit: Duration,
     pub limits: Limits,
@@ -114,6 +120,8 @@ pub struct Finished {
     pub left_out: Option<LeftOut>,
     /// What it asked the proxy for.
     pub visits: Vec<Visit>,
+    /// What it did with the key of its agent.
+    pub ssh: Vec<Use>,
     pub duration: Duration,
 }
 
@@ -138,9 +146,10 @@ pub async fn run(
 ) -> anyhow::Result<Finished> {
     let home = match job.program {
         Program::Shell(_) => Some(home(config, &job.agent_id)),
-        // Strangers decide what is in these. They never see the home of the agent, and they
-        // write to no disk, see `space::set_up`.
+        // Strangers decide what is in these. They never see the home of the agent or use its
+        // key, and they write to no disk, see `space::set_up`.
         Program::Page { .. } | Program::Document { .. } => {
+            job.ssh = None;
             (job.limits.free_space, job.limits.free_files) = (0, 0);
             job.limits.memory = job.limits.memory.min(MAX_READER_MEMORY);
             None
@@ -163,6 +172,7 @@ pub async fn check(config: &Config) -> Result<(), String> {
         folders: Vec::new(),
         view: None,
         gate: None,
+        ssh: None,
         time_limit: START_TIME,
         limits: Limits {
             // That may change while the app runs.
@@ -334,7 +344,9 @@ async fn run_in(
     if stop.is_cancelled() {
         return Ok(Finished::stopped());
     }
-    let socket = Path::new(CHANNEL).join(PROXY_SOCKET);
+    // The longest path of a socket that a program can have. It counts for all of them, or
+    // the commands of an agent would stop working once it has a key.
+    let socket = Path::new(CHANNEL).join(AGENT_SOCKET);
     let folder = RunFolder::create(config, &socket)?;
     let home = home.unwrap_or_else(|| folder.path().join("home"));
     let self_bin = std::path::absolute(&config.self_bin)?;
@@ -402,18 +414,27 @@ impl Prepared {
     }
 
     async fn run(mut self, stop: &CancellationToken) -> anyhow::Result<Finished> {
+        // What is in a set ends with it.
         let mut proxy = JoinSet::new();
         let gate = self.job.gate.take().map(Arc::new);
         if let Some(gate) = &gate {
-            let socket = self.folder.path().join(CHANNEL).join(PROXY_SOCKET);
-            let listener = UnixListener::bind(&socket)
-                .with_context(|| format!("cannot listen on {}", socket.display()))?;
-            // Ends with the set.
-            proxy.spawn(serve_proxy(listener, gate.clone()));
+            proxy.spawn(serve_proxy(self.listen(PROXY_SOCKET)?, gate.clone()));
+        }
+        let mut ssh_server = JoinSet::new();
+        let ssh = self.job.ssh.take().map(Arc::new);
+        if let Some(agent) = &ssh {
+            ssh_server.spawn(serve_agent(self.listen(AGENT_SOCKET)?, agent.clone()));
         }
         let mut running = Running::start(&self)?;
         let end = running.follow(&self, stop).await;
         let ended = Instant::now();
+        // Before all that can take long. The command can have handed an open connection to
+        // somebody who is still there. Nobody uses the key after its end, or a login that was
+        // made with it, which goes through the proxy.
+        running.kill();
+        ssh_server.shutdown().await;
+        proxy.shutdown().await;
+        let ssh = ssh.map(|agent| agent.close()).unwrap_or_default();
         let report = running.end().await;
         self.folder.remove().await;
 
@@ -460,8 +481,16 @@ impl Prepared {
             output,
             left_out,
             visits: gate.map(|gate| gate.visits()).unwrap_or_default(),
+            ssh,
             duration: ended.saturating_duration_since(began),
         })
+    }
+
+    /// Makes a socket in the channel folder.
+    fn listen(&self, name: &str) -> anyhow::Result<UnixListener> {
+        let socket = self.folder.path().join(CHANNEL).join(name);
+        UnixListener::bind(&socket)
+            .with_context(|| format!("cannot listen on {}", socket.display()))
     }
 }
 

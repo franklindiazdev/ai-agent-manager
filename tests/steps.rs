@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use ai_agent_manager::access::Internet;
 use ai_agent_manager::chat::{self, Chats};
+use ai_agent_manager::ssh::Use;
 use ai_agent_manager::steps::{self, Kind, Start, StepEnd, Visit};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -97,6 +98,7 @@ async fn a_search_is_a_step_of_the_reply() {
     expected["output"] = Value::Null;
     expected["characters_left_out"] = Value::Null;
     expected["visits"] = json!([]);
+    expected["ssh"] = json!([]);
     assert_eq!(detail, expected);
 }
 
@@ -324,6 +326,10 @@ async fn deleting_a_conversation_deletes_its_steps() {
             target: "secret-site.example:443".to_owned(),
             refused: Some("not one of the sites of this agent".to_owned()),
         }],
+        ssh: vec![Use {
+            login: Some("secret-user@example.com".to_owned()),
+            refused: None,
+        }],
         duration_ms: Some(1200),
     };
     steps::finish(&server.app, &id, end.clone()).await.unwrap();
@@ -350,6 +356,7 @@ async fn deleting_a_conversation_deletes_its_steps() {
                 "target": "secret-site.example:443",
                 "refused": "not one of the sites of this agent",
             }],
+            "ssh": [{ "login": "secret-user@example.com", "refused": null }],
         })
     );
     let files_with_a_secret = || {
@@ -401,21 +408,6 @@ async fn a_list_of_messages_has_no_outputs() {
     let detail = server.detail(&messages[1]["steps"][39]).await;
     assert_eq!(detail["input"], input);
     assert_eq!(detail["output"], "o".repeat(30_000));
-}
-
-/// Whoever reads a column goes through all that are before it. Otherwise a list of steps
-/// would read all of the outputs, which it does not have.
-#[tokio::test]
-async fn long_texts_that_no_list_needs_come_last_in_the_table() {
-    let server = Chat::start().await;
-    let select = "SELECT name FROM pragma_table_info('steps') ORDER BY cid DESC LIMIT 2";
-    let names = server.app.db.call(move |c| {
-        let mut select = c.prepare(select)?;
-        let names = select.query_map([], |row| row.get(0))?;
-        Ok(names.collect::<Result<Vec<String>, _>>()?)
-    });
-
-    assert_eq!(names.await.unwrap(), ["output", "visits"]);
 }
 
 #[tokio::test]

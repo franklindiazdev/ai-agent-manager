@@ -1208,7 +1208,8 @@ test('stays at the end of the page while steps appear, unless the operator reads
 })
 
 test('leaves a step where it is when it is opened at the end of the page', async () => {
-  answer('GET /api/steps/s1', [200, { ...step(), input: 'make', output: 'Built.', visits: [] }])
+  const detail = { ...step(), input: 'make', output: 'Built.', visits: [], ssh: [] }
+  answer('GET /api/steps/s1', [200, detail])
   stored = [message(), reply({ steps: [step()] })]
   const user = await openChat()
   pageGrows(2000)

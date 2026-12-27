@@ -340,6 +340,8 @@ fn init_does_not_change_the_database_under_a_running_older_app() {
              DROP TABLE steps;
              DROP TABLE files;
              DROP TABLE removed_contents;
+             DROP TABLE ssh_servers;
+             DROP TABLE ssh_keys;
              DROP INDEX messages_of_conversation;
              ALTER TABLE conversations DROP COLUMN title;
              PRAGMA user_version = 2;",
@@ -577,6 +579,7 @@ async fn a_database_of_a_newer_version_is_refused_and_not_touched() {
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))
         .env("XDG_RUNTIME_DIR", tmp.path())
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .output();
     refused(serve.unwrap());
     refused(init(&tmp, "another password\ntok-456\n"));

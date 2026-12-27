@@ -86,7 +86,14 @@ pub fn tools(access: &Access, works: bool) -> Vec<&'static str> {
 
 /// Follows the role of every agent. `folders` are those of `usable_folders`, and `tools`
 /// those that it is offered. `has_browser` says whether this computer has one for commands.
-pub fn managed(access: &Access, folders: &Folders, tools: &[&str], has_browser: bool) -> String {
+/// `servers` are those of its `ssh::Grant`, such as `git@github.com`.
+pub fn managed(
+    access: &Access,
+    folders: &Folders,
+    tools: &[&str],
+    has_browser: bool,
+    servers: &[String],
+) -> String {
     let has = |tool| tools.contains(&tool);
     let abilities = [
         (COMMAND, "run commands", " with command_run"),
@@ -123,6 +130,13 @@ pub fn managed(access: &Access, folders: &Folders, tools: &[&str], has_browser: 
     }
     if has(COMMAND) || has(PAGE) {
         text += &reachable(access);
+    }
+    if has(COMMAND) && !servers.is_empty() {
+        text += &format!(
+            "You can use SSH with a key that the app keeps. You can't read it, and it only works \
+             for these servers: {}. Use ssh, scp or git as usual.\n",
+            listed(servers, "and")
+        );
     }
     // Also without a tool, because the conversation may still have earlier results.
     text += DATA;
@@ -262,7 +276,7 @@ mod tests {
             refused: vec![refused("/home/me/Gone"), refused("/home/me/\"Old\"")],
         };
         let prompt = |commands, internet, tools: &[&str]| {
-            let prompt = managed(&access(commands, internet), &folders, tools, false);
+            let prompt = managed(&access(commands, internet), &folders, tools, false, &[]);
             let own = prompt.strip_prefix(MANAGED).unwrap().to_owned();
             assert!(own.contains("The operator decides in Settings what you may use."));
             own
@@ -388,7 +402,7 @@ mod tests {
         // Only commands can start the browser.
         for (commands, tools) in [(true, &[COMMAND, PAGE][..]), (false, &[PAGE])] {
             let access = access(commands, Internet::Sites);
-            let prompt = managed(&access, &folders, tools, true);
+            let prompt = managed(&access, &folders, tools, true, &[]);
             let browser = "\nA browser without a window is there as chrome, not google-chrome. A \
                            script can use it to open pages, fill in forms and save pictures.\n";
             assert_eq!(prompt.contains(browser), commands, "{prompt}");
@@ -420,7 +434,13 @@ mod tests {
             usable: Vec::new(),
             refused: vec![refused("/home/me/Agents/shop")],
         };
-        let nowhere = managed(&access(true, Internet::None), &folders, &[COMMAND], false);
+        let nowhere = managed(
+            &access(true, Internet::None),
+            &folders,
+            &[COMMAND],
+            false,
+            &[],
+        );
         assert_has(
             &nowhere,
             &[
@@ -454,9 +474,37 @@ mod tests {
                 general,
                 ..access(false, Internet::None)
             };
-            let prompt = managed(&access, &folders, &tools(&access, true), false);
+            let prompt = managed(&access, &folders, &tools(&access, true), false, &[]);
             assert!(prompt.contains(said), "{prompt}");
             assert!(!prompt.contains(not_said), "{prompt}");
+        }
+    }
+
+    #[test]
+    fn the_prompt_names_the_servers_only_where_ssh_works() {
+        let folders = Folders {
+            usable: vec![checked("/home/me/Agents/shop", true)],
+            refused: Vec::new(),
+        };
+        let servers = ["deploy@example.com", "git@github.com"].map(str::to_owned);
+        let after_the_sites = "can never be reached.\nYou can use SSH with a key that the app \
+                               keeps. You can't read it, and it only works for these servers: \
+                               deploy@example.com and git@github.com. Use ssh, scp or git as \
+                               usual.\n";
+        let offered = [&[COMMAND, PAGE][..], &[COMMAND], &[PAGE], &[]];
+        // Without internet, there is no grant, and so there are no servers.
+        for internet in [Internet::Sites, Internet::Public] {
+            for tools in offered {
+                for servers in [&servers[..], &[]] {
+                    let access = access(tools.contains(&COMMAND), internet);
+
+                    let prompt = managed(&access, &folders, tools, false, servers);
+
+                    let works = tools.contains(&COMMAND) && !servers.is_empty();
+                    assert_eq!(prompt.contains(after_the_sites), works, "{prompt}");
+                    assert_eq!(prompt.contains("SSH"), works, "{prompt}");
+                }
+            }
         }
     }
 
@@ -509,7 +557,7 @@ mod tests {
                 assert_eq!(offered.contains(&COMMAND), commands && works);
                 assert_eq!(offered.contains(&PAGE), internet != Internet::None && works);
                 assert_eq!(offered.contains(&SEARCH), internet == Internet::Public);
-                let prompt = managed(&access, &folders, &offered, true);
+                let prompt = managed(&access, &folders, &offered, true, &[]);
                 for tool in [COMMAND, PAGE, SEARCH] {
                     let name = tool.trim_start_matches("mcp__manager__");
                     assert_eq!(

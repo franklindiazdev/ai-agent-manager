@@ -457,6 +457,7 @@ fn serve(dir: &Path, port: u16) -> Command {
         .env("AGENT_MANAGER_AGENTS_DIR", dir.join("agents"))
         .env("AGENT_MANAGER_CLAUDE_BIN", dir.join("claude"))
         .env("AGENT_MANAGER_PORT", port.to_string())
+        .env("AGENT_MANAGER_TPM", dir.join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdin(Stdio::null());
     command

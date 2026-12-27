@@ -32,10 +32,18 @@ export interface StepDetail extends Step {
   characters_left_out: number | null
   /** The sites that it reached, and those that were refused with the reason. */
   visits: { target: string; refused: string | null }[]
+  /**
+   * Each use of the SSH key, and each refusal with the reason. Without a login if it
+   * was not for one in the list.
+   */
+  ssh: { login: string | null; refused: string | null }[]
 }
 
 /** The most sites that the server keeps for a step. */
 export const MOST_VISITS = 50
+
+/** The most uses of the SSH key that the server keeps for a step. */
+export const MOST_SSH_USES = 20
 
 export function hasEnded({ state }: Step) {
   return state !== 'waiting' && state !== 'running'

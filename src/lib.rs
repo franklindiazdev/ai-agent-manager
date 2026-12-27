@@ -15,6 +15,7 @@ pub mod pages;
 pub mod run_folder;
 pub mod sandbox;
 pub mod section;
+pub mod ssh;
 pub mod steps;
 pub mod tools;
 mod words;

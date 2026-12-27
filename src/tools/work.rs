@@ -22,6 +22,7 @@ use crate::commands::{self, Finished, Job, Limits, Program};
 use crate::files::View;
 use crate::pages::{Address, check_address};
 use crate::sandbox::{Gate, Reach};
+use crate::ssh::keeper;
 use crate::steps::{self, Kind, Start, StepEnd};
 
 pub(super) const COMMAND_RUN: &str = "command_run";
@@ -395,6 +396,7 @@ impl Tools {
             folders: usable,
             view: Some(view.path().to_owned()),
             gate: self.gate(&access),
+            ssh: keeper::for_command(app, &self.agent_id).await?,
             time_limit,
             limits: Limits::default(),
         };
@@ -475,6 +477,7 @@ impl Tools {
             view: None,
             // A browser contacts so much by itself that it would fill the log.
             gate: Some(if browser { gate.without_log() } else { gate }),
+            ssh: None,
             time_limit: self.outside.page_time,
             limits: Limits::default(),
         };

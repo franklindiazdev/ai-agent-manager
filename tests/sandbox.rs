@@ -1437,6 +1437,7 @@ async fn serve_needs_bubblewrap() {
         .env("AGENT_MANAGER_DATA_DIR", &data)
         .env("AGENT_MANAGER_AGENTS_DIR", tmp.path().join("agents"))
         .env("AGENT_MANAGER_PORT", "0")
+        .env("AGENT_MANAGER_TPM", tmp.path().join("no-tpm"))
         .env_remove("AGENT_MANAGER_ALLOWED_HOSTS")
         .stdin(Stdio::null())
         .kill_on_drop(true)

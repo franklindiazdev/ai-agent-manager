@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -46,6 +47,7 @@ async fn start() -> Server {
             runtime_dir: tmp.path().join("run"),
             claude_bin: tmp.path().join("claude-bin"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port,
             allowed_hosts: Vec::new(),
         }),

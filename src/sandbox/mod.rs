@@ -34,6 +34,8 @@ pub use proxy::serve_proxy;
 pub const ALLOWED: &[&str] = &["api.anthropic.com:443"];
 /// The name of the proxy's socket in the channel folder.
 pub const PROXY_SOCKET: &str = "proxy.sock";
+/// The same for the SSH agent of a command.
+pub const AGENT_SOCKET: &str = "ssh-agent.sock";
 /// Where programs in the sandbox find the proxy.
 pub(crate) const PROXY_ADDRESS: &str = "127.0.0.1:3128";
 /// The channel folder, as seen from inside.

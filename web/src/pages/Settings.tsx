@@ -21,6 +21,7 @@ import {
 } from '../components/AgentFields.tsx'
 import { InstalledPart } from '../components/InstalledPart.tsx'
 import { RoleConflict } from '../components/RoleConflict.tsx'
+import { SshPart } from '../components/SshPart.tsx'
 import { Button, Notice, Problem } from '../components/ui.tsx'
 import { getKept, useKept } from '../kept.ts'
 import { useRequest } from '../request.ts'
@@ -154,6 +155,7 @@ function Editor({ agent }: { agent: Agent }) {
         </div>
       </form>
       <AccessPart agent={agent} />
+      <SshPart agent={agent} />
       <InstalledPart agent={agent} />
       <div className="border-t border-line pt-6">
         <Archive agent={agent} />
@@ -223,6 +225,8 @@ function Archived({ agent }: { agent: Agent }) {
           <AccessPart agent={agent} />
         </>
       )}
+      {/* Also without a readable file: the key can still be deleted. */}
+      <SshPart agent={agent} />
       {/* Also without a readable file: it still takes the space. */}
       <InstalledPart agent={agent} />
     </div>

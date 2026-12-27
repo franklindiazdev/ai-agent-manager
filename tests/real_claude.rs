@@ -79,6 +79,7 @@ impl Harness {
             runtime_dir: tmp.path().join("run"),
             claude_bin,
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
+            tpm: PathBuf::new(),
             port: 0,
             allowed_hosts: Vec::new(),
         };
@@ -143,6 +144,7 @@ impl Harness {
             .env("AGENT_MANAGER_CLAUDE_BIN", &config.claude_bin)
             // The system picks a free port.
             .env("AGENT_MANAGER_PORT", "0")
+            .env("AGENT_MANAGER_TPM", self.tmp.path().join("no-tpm"))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

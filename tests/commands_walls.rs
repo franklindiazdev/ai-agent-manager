@@ -443,6 +443,15 @@ async fn what_the_app_adds_cannot_be_changed_or_filled() {
     assert_eq!(finished.output, "0\nrefused\n1073741824\n");
 }
 
+/// The keys of all agents could be used there, without the rules of the app.
+#[tokio::test]
+async fn no_tpm_is_there() {
+    // The first one shows that this looks in the right place.
+    let command = "ls -A /dev | grep -i '^null$\\|tpm'";
+
+    assert_eq!(Agent::new().run(command).await.output, "null\n");
+}
+
 #[tokio::test]
 async fn it_cannot_make_a_sandbox_of_its_own() {
     let command = "unshare --user true 2> /dev/null || echo refused";

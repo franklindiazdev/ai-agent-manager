@@ -309,7 +309,8 @@ test('says that the agent is writing only while no step is running', () => {
 
 test('keeps a step open while the reply grows, when its place changes and when it ends', async () => {
   const client = new QueryClient()
-  answer('GET /api/steps/s2', [200, { ...step(), input: 'make all', output: 'Built.', visits: [] }])
+  const detail = { ...step(), input: 'make all', output: 'Built.', visits: [], ssh: [] }
+  answer('GET /api/steps/s2', [200, detail])
   const first = step({ id: 's1', place: 3 })
   const show = (fields: Parameters<typeof reply>[0]) => (
     <QueryClientProvider client={client}>

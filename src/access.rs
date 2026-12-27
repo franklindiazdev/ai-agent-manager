@@ -10,7 +10,7 @@ use std::fmt;
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::iter;
-use std::net::Ipv6Addr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -280,6 +280,20 @@ impl Given<'_> {
 }
 
 impl Access {
+    /// Whether its Internet setting includes this port of a host, which can be an address.
+    /// Where the host leads is another question, see `Gate`.
+    pub fn reaches(&self, host: &str, port: u16) -> bool {
+        match self.internet {
+            Internet::Public => true,
+            // A site cannot be an address.
+            Internet::Sites => {
+                host.parse::<IpAddr>().is_err()
+                    && self.sites.iter().any(|site| site.covers(host, port))
+            }
+            Internet::None => false,
+        }
+    }
+
     fn work_folder(&self) -> Given<'_> {
         Given {
             field: "work_dir",
@@ -627,7 +641,7 @@ pub(crate) fn may_add_to_general(c: &Connection, agent_id: &str) -> rusqlite::Re
 }
 
 /// Nothing if the operator has never set it.
-fn stored(c: &Connection, agent_id: &str) -> anyhow::Result<Option<Access>> {
+pub(crate) fn stored(c: &Connection, agent_id: &str) -> anyhow::Result<Option<Access>> {
     let stored = c
         .query_row(
             "SELECT commands, internet, sites, work_dir, folders, repos, general
@@ -1310,6 +1324,7 @@ mod tests {
             runtime_dir: home.join("run"),
             claude_bin: home.join("claude"),
             self_bin: home.join("ai-agent-manager"),
+            tpm: PathBuf::new(),
             home_link: None,
             path_dirs: Vec::new(),
             port: 0,
