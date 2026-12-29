@@ -1,32 +1,46 @@
 //! Opens a page in a browser, which runs its scripts.
 //!
-//! The browser is steered over the Chrome DevTools Protocol: JSON, with a zero byte after
-//! each message, over two open files. A page is text of strangers, so nothing that it says
-//! about itself counts here. Where it is from, its status and why it could not be opened
-//! only come from the events of the browser.
+//! The browser is steered over the Chrome DevTools Protocol: messages of JSON, see
+//! `connection`. A page is text of strangers, so nothing that it says about itself counts
+//! here. Where it is from, its status and why it could not be opened only come from the
+//! events of the browser.
+//!
+//! Obscura speaks the same protocol, with these differences:
+//!
+//! - It has no clock of the page, so its scripts only get real time.
+//! - It tells what a page asks for when that is there, and before only to somebody who then
+//!   has to allow each request (`Fetch.enable`).
+//! - It tells of a new page before its answer, and can tell what that page asks for even
+//!   before the page.
+//! - If a page leads on to one that cannot be opened, it goes on showing the old one.
+//! - It does not tell how an address leads on to another one, only the last one.
+//! - A file is a page of text for it.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::fs;
-use std::io::{self, BufRead, BufReader, ErrorKind, Write};
+use std::io::{self, ErrorKind};
+use std::mem;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, anyhow, bail, ensure};
+use anyhow::{anyhow, bail, ensure};
 use serde::de::{Deserializer, Error, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ureq::http::StatusCode;
 
 use super::address::Address;
+use super::connection::Connection;
 use super::{
-    Kind, LEADS_NOWHERE, MAX_BYTES, MAX_REDIRECTS, TOO_LARGE, USE_A_COMMAND, cannot_reach, kind_of,
-    not_found,
+    Kind, LEADS_NOWHERE, MAX_BYTES, MAX_REDIRECTS, TOO_LARGE, USE_A_COMMAND, cannot_reach,
+    has_time_for_second, kind_of, not_found, split_type,
 };
 use crate::sandbox::{REFUSAL_MARK, keep_open};
 
@@ -48,12 +62,44 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const MAX_PATIENCE: Duration = Duration::from_secs(15);
 /// A page that has led on so often would do it without end.
 const MAX_DOCUMENTS: usize = MAX_REDIRECTS + 1;
-/// A page can need six times its length as JSON.
-const MAX_MESSAGE_BYTES: usize = 32 << 20;
-/// Of all messages together, because a page can cause any number of events.
-const MAX_BYTES_IN_ALL: usize = 256 << 20;
+/// In Obscura, a page is done when it has waited for nothing for so long. One with almost no
+/// text may only begin later, and is looked at again after the same time.
+const QUIET: Duration = Duration::from_millis(500);
+/// Until Obscura tells why it could not open something, or shows what it has.
+const TIME_FOR_REASON: Duration = Duration::from_secs(1);
+/// Until Obscura listens, and then until it has opened an empty page.
+const TIME_TO_START: Duration = Duration::from_secs(5);
+
+/// Until nobody writes to the program any more.
+const TIME_TO_CLOSE: Duration = Duration::from_secs(2);
 
 const FAILED: &str = "The browser failed on this page.";
+const NOT_STARTED: &str = "The browser could not be started.";
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Engine {
+    /// Or Chromium.
+    #[default]
+    Chrome,
+    Obscura,
+}
+
+/// An error of the browser, and not of the page, so another browser may do better. It is a
+/// sentence.
+#[derive(Debug)]
+pub(super) struct Broken(String);
+
+impl fmt::Display for Broken {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Broken {}
+
+pub(super) fn failed() -> Broken {
+    Broken(FAILED.to_owned())
+}
 
 /// What an address led to.
 pub(super) struct Opened {
@@ -63,38 +109,59 @@ pub(super) struct Opened {
     pub size: Option<u64>,
     /// `None` if it is not a page but a file.
     pub html: Option<String>,
+    /// Whether nobody has said that it is a page.
+    pub is_untyped: bool,
 }
 
 /// Opens an address in the browser that `program` starts. Whatever that has started ends
 /// with it. An error is a sentence of this program, without any text of the page.
+///
+/// `has_second` is whether another browser may try after this one. Otherwise, or if there is no
+/// time for that any more, a page in Obscura of which `has_enough` says no gets the time in
+/// which the scripts of a page in Chrome may begin.
 pub(super) fn open(
+    engine: Engine,
     program: &Path,
     home: &Path,
     address: &Address,
     time_limit: Duration,
+    has_enough: &dyn Fn(&str) -> bool,
+    has_second: bool,
 ) -> anyhow::Result<Opened> {
-    let not_started = |_| anyhow!("The browser could not be started.");
-    let mut browser = Browser::start(program, home, time_limit).map_err(not_started)?;
+    let not_started = |_| Broken(NOT_STARTED.to_owned());
+    let browser = Browser::start(engine, program, home, time_limit);
+    let mut browser = browser.map_err(not_started)?;
+    browser.has_second = has_second;
     browser.prepare().map_err(not_started)?;
-    browser.open(address)
+    browser.open(address, has_enough)
 }
 
 struct Browser {
-    process: Child,
-    connection: BufReader<UnixStream>,
-    /// The start of a message.
-    unfinished: Vec<u8>,
-    received: usize,
+    /// Only so that it ends.
+    _process: Process,
+    connection: Connection,
     /// How many commands were sent. This is also the number of the last one.
     commands: u64,
     time_limit: Duration,
     end: Instant,
+    has_second: bool,
     tab: Tab,
+}
+
+/// A browser with everything that it has started.
+struct Process(Child);
+
+/// What Obscura writes to a file as soon as it listens.
+#[derive(Deserialize)]
+struct Ready {
+    port: u16,
+    websocket_path: String,
 }
 
 /// The place of the page in the browser, and what the browser has told about it.
 #[derive(Default)]
 struct Tab {
+    engine: Engine,
     /// `None` until there is one.
     session: Option<String>,
     /// The main frame. The others are parts of the page, such as advertisements.
@@ -102,8 +169,12 @@ struct Tab {
     shown: Option<Document>,
     /// What is on its way to take the place of `shown`.
     next: Option<Document>,
-    /// How many were shown.
+    /// How many were shown. For Obscura, how many were asked for: it does not tell of one
+    /// whose script leads on at once.
     documents: usize,
+    /// When Obscura had the first document. It only shows it once no script or style sheet
+    /// that comes before the text is on its way.
+    came: Option<Instant>,
     /// When all of `shown` was there.
     arrived: Option<Instant>,
     /// The same, or when the last of its scripts came after that.
@@ -111,8 +182,10 @@ struct Tab {
     /// Whether everything is there that `shown` needs from the start, also its frames, or
     /// will never be.
     has_loaded: bool,
-    /// What `shown` has asked for and is not there yet.
+    /// What `shown` has asked for and is not there yet. In Obscura, `next` as well.
     awaited: HashSet<String>,
+    /// Since when `shown` has waited for nothing. Only for Obscura.
+    quiet: Option<Instant>,
     /// The addresses of `shown`, its frames and all their scripts, with whether `shown`
     /// itself has it.
     scripts: HashMap<String, bool>,
@@ -181,6 +254,8 @@ struct Event {
     frame_id: String,
     loader_id: String,
     request_id: String,
+    /// In `Fetch.requestPaused`, what `request_id` is in all others.
+    network_id: String,
     #[serde(rename = "type")]
     kind: String,
     url: String,
@@ -230,6 +305,9 @@ struct Response {
     status: u16,
     mime_type: String,
     headers: HashMap<String, String>,
+    /// Whether `mime_type` is only a guess.
+    #[serde(skip)]
+    is_untyped: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -268,9 +346,36 @@ impl<'de> Deserialize<'de> for Html {
 }
 
 impl Browser {
-    fn start(program: &Path, home: &Path, time_limit: Duration) -> anyhow::Result<Browser> {
+    fn start(
+        engine: Engine,
+        program: &Path,
+        home: &Path,
+        time_limit: Duration,
+    ) -> anyhow::Result<Browser> {
+        let end = Instant::now() + time_limit;
+        let folder = new_folder(home)?;
+        let (process, connection) = match engine {
+            Engine::Chrome => Browser::start_chrome(program, &folder)?,
+            Engine::Obscura => Browser::start_obscura(program, &folder, end)?,
+        };
+        Ok(Browser {
+            _process: process,
+            connection,
+            commands: 0,
+            time_limit,
+            end,
+            has_second: false,
+            tab: Tab {
+                engine,
+                ..Tab::default()
+            },
+        })
+    }
+
+    /// It takes commands over two open files.
+    fn start_chrome(program: &Path, folder: &Path) -> anyhow::Result<(Process, Connection)> {
         let mut profile = OsString::from("--user-data-dir=");
-        profile.push(new_folder(home)?);
+        profile.push(folder);
         // This takes the numbers 3 and 4 if they are free. So nothing that is opened after
         // it has one of them.
         let (connection, other_end) = UnixStream::pair()?;
@@ -296,22 +401,57 @@ impl Browser {
             .process_group(0);
         // SAFETY: only makes system calls, which are allowed after a fork.
         unsafe { command.pre_exec(connect) };
-        Ok(Browser {
-            // The copy of the other end that this program has goes with `command`.
-            // Otherwise the end of the browser would not show.
-            process: command.spawn()?,
-            connection: BufReader::with_capacity(1 << 16, connection),
-            unfinished: Vec::new(),
-            received: 0,
-            commands: 0,
-            time_limit,
-            end: Instant::now() + time_limit,
-            tab: Tab::default(),
-        })
+        // The copy of the other end that this program has goes with `command`. Otherwise the
+        // end of the browser would not show.
+        Ok((Process::start(&mut command)?, Connection::pipe(connection)))
+    }
+
+    /// It only takes commands over a port of this computer. In the sandbox, nobody else can
+    /// reach it, and Obscura does not let a page do so.
+    fn start_obscura(
+        program: &Path,
+        folder: &Path,
+        end: Instant,
+    ) -> anyhow::Result<(Process, Connection)> {
+        let file = folder.join("ready");
+        let mut command = Command::new(program);
+        command
+            .args(["serve", "--host", "127.0.0.1", "--port", "0", "--quiet"])
+            .arg("--ready-file")
+            .arg(&file)
+            // For what it may want to keep.
+            .env("HOME", folder)
+            .current_dir(folder)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        let process = Process::start(&mut command)?;
+        let end = end.min(Instant::now() + TIME_TO_START);
+        let ready: Ready = loop {
+            // It may be written only in part.
+            let ready = fs::read(&file).ok();
+            if let Some(ready) = ready.and_then(|ready| serde_json::from_slice(&ready).ok()) {
+                break ready;
+            }
+            ensure!(Instant::now() < end && !process.has_ended(), NOT_STARTED);
+            thread::sleep(Duration::from_millis(5));
+        };
+        let path = ready.websocket_path;
+        ensure!(
+            path.starts_with('/') && path.bytes().all(|byte| byte.is_ascii_graphic()),
+            NOT_STARTED
+        );
+        Ok((process, Connection::web_socket(ready.port, &path, end)?))
     }
 
     /// Opens an empty tab and asks for its events.
     fn prepare(&mut self) -> anyhow::Result<()> {
+        let end = self.end;
+        if self.tab.engine == Engine::Obscura {
+            // So that there is time for a second try.
+            self.end = end.min(Instant::now() + TIME_TO_START);
+        }
         // Nobody would ever look at a file.
         let deny = json!({"behavior": "deny"});
         self.ask("Browser.setDownloadBehavior", deny)?;
@@ -320,15 +460,30 @@ impl Browser {
         let attach = json!({"targetId": target, "flatten": true});
         let session = self.ask("Target.attachToTarget", attach)?.session_id;
         self.tab.session = Some(session);
-        self.tab.frame = target;
         self.ask("Page.enable", json!({}))?;
         self.ask("Network.enable", json!({}))?;
+        if self.tab.engine == Engine::Obscura {
+            // Only then it tells of a request before it is over. Each one waits for an answer,
+            // see `learn`. Where it may go is up to the proxy.
+            let all = json!({"patterns": [{"urlPattern": "*"}]});
+            self.ask("Fetch.enable", all)?;
+        }
+        // Not before, because Obscura has told of the empty page by now.
+        self.tab.frame = target;
+        self.end = end;
         Ok(())
     }
 
-    fn open(&mut self, asked: &Address) -> anyhow::Result<Opened> {
+    fn open(
+        &mut self,
+        asked: &Address,
+        has_enough: &dyn Fn(&str) -> bool,
+    ) -> anyhow::Result<Opened> {
+        let engine = self.tab.engine;
         let url = json!({"url": asked.to_string()});
-        let outcome = self.ask("Page.navigate", url)?;
+        let Some(outcome) = self.call("Page.navigate", url)? else {
+            return self.why_not()?.opened(engine, asked, false, String::new());
+        };
         if outcome.is_download || outcome.error_text.is_some() {
             let tab = &mut self.tab;
             // The events about it have come before this.
@@ -338,24 +493,38 @@ impl Browser {
                 ..Document::default()
             });
             document.problem = outcome.error_text.filter(|_| !outcome.is_download);
-            return document.opened(asked, outcome.is_download, String::new());
+            return document.opened(engine, asked, outcome.is_download, String::new());
         }
+        if engine == Engine::Obscura {
+            self.tab.came = Some(Instant::now());
+        }
+        let mut few = None;
         loop {
             self.wait_until_ready()?;
-            let shown = self.tab.shown.as_ref().context(FAILED)?;
+            let shown = self.tab.shown.as_ref().ok_or_else(failed)?;
             if !shown.is_page() {
-                return shown.opened(asked, false, String::new());
+                return shown.opened(engine, asked, false, String::new());
             }
             let loader = shown.loader.clone();
             let html = self.html()?;
-            let shown = self.tab.shown.as_ref().context(FAILED)?;
+            let shown = self.tab.shown.as_ref().ok_or_else(failed)?;
             match html {
                 Some(html) if shown.loader == loader => {
                     ensure!(
                         html.len() as u64 <= MAX_BYTES,
                         "{TOO_LARGE} {USE_A_COMMAND}"
                     );
-                    return shown.opened(asked, false, html);
+                    if self.is_last()
+                        && let Some(later) = self.next_look()
+                        && (few.as_ref() == Some(&html) || !has_enough(&html))
+                    {
+                        few = Some(html);
+                        while Instant::now() < later {
+                            self.wait_for_event(later)?;
+                        }
+                        continue;
+                    }
+                    return shown.opened(engine, asked, false, html);
                 }
                 // The event about another page comes soon.
                 None if shown.loader == loader => self.wait_for_event(self.end)?,
@@ -363,6 +532,23 @@ impl Browser {
                 _ => true,
             };
         }
+    }
+
+    /// The document that could not be opened. Obscura only says that it failed, and tells why
+    /// in an event soon after.
+    fn why_not(&mut self) -> anyhow::Result<&Document> {
+        let is_told = |browser: &Browser| {
+            let shown = browser.tab.shown.as_ref();
+            shown.is_some_and(|shown| shown.problem.is_some())
+        };
+        let end = self.end.min(Instant::now() + TIME_FOR_REASON);
+        while self.tab.engine == Engine::Obscura && !is_told(self) && self.wait_for_event(end)? {}
+        if !is_told(self) {
+            // Obscura gives up by itself after the same time.
+            ensure!(Instant::now() < self.end, self.late());
+            bail!(failed());
+        }
+        Ok(self.tab.shown.as_ref().ok_or_else(failed)?)
     }
 
     /// Gives the scripts of the page their time. If it does not come to an end with them,
@@ -374,15 +560,26 @@ impl Browser {
             let next = self.tab.next_step();
             let now = Instant::now();
             if now >= end {
-                ensure!(self.tab.shown.is_some(), self.late());
+                if self.tab.shown.is_none() {
+                    self.show_now()?;
+                    continue;
+                }
                 if !self.tab.is_led_on() {
-                    break;
+                    if self.tab.has_come() || now >= self.end {
+                        break;
+                    }
+                    self.wait_for_event(self.end)?;
+                    continue;
                 }
                 self.stop()?;
                 continue;
             }
             match next {
-                Some(next) if next <= now => self.step()?,
+                Some(next) if next <= now => match self.tab.engine {
+                    Engine::Chrome => self.step()?,
+                    // It is ready by now.
+                    Engine::Obscura => {}
+                },
                 next => {
                     self.wait_for_event(next.map_or(end, |next| next.min(end)))?;
                 }
@@ -391,14 +588,66 @@ impl Browser {
         Ok(())
     }
 
+    /// Makes Obscura show the page that it has, without the scripts that have not run yet.
+    fn show_now(&mut self) -> anyhow::Result<()> {
+        ensure!(self.tab.came.is_some(), self.late());
+        self.stop()?;
+        let stopped = Instant::now();
+        while self.tab.shown.is_none() {
+            // It cannot while a script is busy. That can end, but Chrome needs time, too.
+            let is_last = self.is_last();
+            let end = match is_last {
+                true => self.end,
+                false => stopped + TIME_FOR_REASON,
+            };
+            if Instant::now() >= end {
+                ensure!(!is_last, self.late());
+                bail!(failed());
+            }
+            self.wait_for_event(end)?;
+        }
+        Ok(())
+    }
+
+    /// Whether no other browser tries after this one. This changes with the time: see
+    /// `has_time_for_second`. This one also needs a moment to end.
+    fn is_last(&self) -> bool {
+        let left = self.end.saturating_duration_since(Instant::now());
+        !self.has_second || !has_time_for_second(left.saturating_sub(QUIET), self.time_limit)
+    }
+
+    /// When a page with almost no text is looked at again. `None` if it must do. Chrome never
+    /// needs it: the clock of its page has shown everything by then.
+    fn next_look(&self) -> Option<Instant> {
+        let arrived = self.tab.arrived?;
+        let end = self.end_of_waiting().min(arrived + TIME_FOR_SCRIPTS);
+        let now = Instant::now();
+        (self.tab.engine == Engine::Obscura && now < end).then(|| end.min(now + QUIET))
+    }
+
     /// When the page that is on its way is given up, or the one that is shown must do.
     fn end_of_waiting(&self) -> Instant {
-        if self.tab.shown.is_none() {
-            return self.end;
-        }
         // Later, there would be no time to ask for the page.
         let last = self.end - self.time_limit / 6;
-        self.tab.end().map_or(last, |end| last.min(end))
+        if self.tab.shown.is_none() && self.tab.documents <= 1 {
+            // Scripts may only be slow, and Obscura does not tell of all of them. If the page
+            // would be lost otherwise, they get more time.
+            let patience = if self.is_last() {
+                MAX_PATIENCE
+            } else {
+                PATIENCE
+            };
+            return self
+                .tab
+                .came
+                .map_or(self.end, |came| last.min(came + patience));
+        }
+        // Another one than the first counts as below, also if the first was never shown.
+        match self.tab.end() {
+            Some(end) => last.min(end),
+            None if self.tab.shown.is_some() => last,
+            None => self.end,
+        }
     }
 
     /// Makes the browser go on with the page that it shows, without another one. This also
@@ -406,6 +655,10 @@ impl Browser {
     fn stop(&mut self) -> anyhow::Result<()> {
         self.send("Page.stopLoading", json!({}))?;
         self.tab.give_up_next();
+        if self.tab.engine == Engine::Obscura {
+            // It does not tell of what ends like this.
+            self.tab.awaited.clear();
+        }
         Ok(())
     }
 
@@ -436,7 +689,7 @@ impl Browser {
 
     /// The result of a command that has to succeed.
     fn ask(&mut self, method: &str, params: impl Serialize) -> anyhow::Result<Outcome> {
-        self.call(method, params)?.context(FAILED)
+        Ok(self.call(method, params)?.ok_or_else(failed)?)
     }
 
     /// Gives a command and waits for its result. `None` if it failed.
@@ -483,13 +736,30 @@ impl Browser {
                 let accept = message.params.kind == "beforeunload";
                 self.send("Page.handleJavaScriptDialog", json!({"accept": accept}))?;
             }
-            "Inspector.targetCrashed" => bail!(FAILED),
+            "Inspector.targetCrashed" => bail!(failed()),
+            "Fetch.requestPaused" => {
+                let request = message.params;
+                let id = json!(request.request_id);
+                match self.tab.is_given_up(&request.network_id) {
+                    true => {
+                        let refuse = json!({"requestId": id, "errorReason": "Aborted"});
+                        self.send("Fetch.failRequest", refuse)?;
+                    }
+                    false => {
+                        self.send("Fetch.continueRequest", json!({"requestId": id}))?;
+                    }
+                }
+            }
             method => {
                 self.tab.learn(method, message.params);
                 let is_request = method == "Network.requestWillBeSent";
-                if is_request && self.tab.is_led_on() && self.tab.documents >= MAX_DOCUMENTS {
+                if is_request && self.tab.is_led_on_too_often() {
                     // So the page stays, and the site is not asked again and again.
-                    self.stop()?;
+                    match self.tab.engine {
+                        Engine::Chrome => self.stop()?,
+                        // It has not sent the request yet, and is told so when it asks.
+                        Engine::Obscura => self.tab.give_up_next(),
+                    }
                 }
             }
         }
@@ -504,53 +774,17 @@ impl Browser {
         if let Some(session) = &self.tab.session {
             command["sessionId"] = json!(session);
         }
-        let mut command = serde_json::to_vec(&command)?;
-        command.push(0);
-        let mut connection = self.connection.get_ref();
-        connection.set_write_timeout(Some(time_until(self.end)))?;
-        connection
-            .write_all(&command)
-            .map_err(|_| anyhow!(FAILED))?;
+        self.connection
+            .send(serde_json::to_vec(&command)?, self.end)?;
         Ok(self.commands)
     }
 
     /// The next message. `None` if none came until then.
     fn receive(&mut self, until: Instant) -> anyhow::Result<Option<Message>> {
-        while Instant::now() < until {
-            let left = time_until(until);
-            self.connection.get_ref().set_read_timeout(Some(left))?;
-            let bytes = match self.connection.fill_buf() {
-                Ok([]) => bail!(FAILED),
-                Ok(bytes) => bytes,
-                Err(error) if is_harmless(&error) => continue,
-                Err(_) => bail!(FAILED),
-            };
-            let end = bytes.iter().position(|byte| *byte == 0);
-            let used = end.map_or(bytes.len(), |end| end + 1);
-            // The rest of a message that is too large is not needed.
-            if self.unfinished.len() <= MAX_MESSAGE_BYTES {
-                self.unfinished.extend(&bytes[..end.unwrap_or(bytes.len())]);
-            }
-            self.connection.consume(used);
-            self.received += used;
-            // Only an answer can have the page in it. An event can be as large if a picture
-            // is written into its own address.
-            ensure!(
-                self.unfinished.len() <= MAX_MESSAGE_BYTES
-                    || !self.unfinished.starts_with(b"{\"id\""),
-                "{TOO_LARGE} {USE_A_COMMAND}"
-            );
-            ensure!(
-                self.received <= MAX_BYTES_IN_ALL,
-                "This page keeps the browser too busy to be read."
-            );
-            if end.is_some() {
-                let message = serde_json::from_slice(&self.unfinished);
-                self.unfinished.clear();
-                // Another one is about something that is not needed here.
-                if let Ok(message) = message {
-                    return Ok(Some(message));
-                }
+        while let Some(message) = self.connection.receive(until)? {
+            // Another one is about something that is not needed here.
+            if let Ok(message) = serde_json::from_slice(&message) {
+                return Ok(Some(message));
             }
         }
         Ok(None)
@@ -562,23 +796,54 @@ impl Browser {
     }
 }
 
-impl Drop for Browser {
+impl Process {
+    /// Nothing can start a file that is open for writing. The app has only just written this
+    /// one, and what it starts at the same moment can hold it open for an instant.
+    fn start(command: &mut Command) -> io::Result<Process> {
+        let end = Instant::now() + TIME_TO_CLOSE;
+        loop {
+            match command.spawn() {
+                Err(error)
+                    if error.kind() == ErrorKind::ExecutableFileBusy && Instant::now() < end =>
+                {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                started => return started.map(Process),
+            }
+        }
+    }
+
+    /// Whether it is over, without asking for its exit code, see `drop`.
+    fn has_ended(&self) -> bool {
+        // SAFETY: zeros are a value of it.
+        let mut about: libc::siginfo_t = unsafe { mem::zeroed() };
+        let how = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+        // SAFETY: `about` lives for as long as the call.
+        let result = unsafe { libc::waitid(libc::P_PID, self.0.id(), &mut about, how) };
+        // SAFETY: the call has filled it, or left the zeros.
+        result != 0 || unsafe { about.si_pid() } != 0
+    }
+}
+
+impl Drop for Process {
     fn drop(&mut self) {
         // Nobody has asked for its exit code yet. So this number is still its own, and that
         // of its group, also if it has ended.
-        let group = -self.process.id().cast_signed();
+        let group = -self.0.id().cast_signed();
         // SAFETY: takes no pointers.
         unsafe { libc::kill(group, libc::SIGKILL) };
         // It could have left its group.
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
 impl Tab {
     fn learn(&mut self, method: &str, event: Event) {
         let is_main_frame = event.frame_id == self.frame;
-        let is_document = is_main_frame && event.kind == "Document";
+        // In Obscura, that of a frame has the main frame, too, but another name.
+        let is_document =
+            is_main_frame && event.kind == "Document" && event.request_id == event.loader_id;
         match method {
             "Network.requestWillBeSent" if is_document => {
                 let address = event.request.url;
@@ -592,12 +857,31 @@ impl Tab {
                             asked: Some(Instant::now()),
                             ..Document::default()
                         });
+                        if self.engine == Engine::Obscura {
+                            self.documents += 1;
+                            // From now on, it is what the next page asks for.
+                            self.awaited.clear();
+                        }
                     }
                 }
             }
             "Network.responseReceived" if is_document => {
-                if let Some(next) = self.next_with(&event.loader_id) {
-                    next.response = Some(event.response);
+                // In Obscura, it is shown by now.
+                let documents = [&mut self.next, &mut self.shown].into_iter().flatten();
+                let mut documents = documents.filter(|it| it.loader == event.loader_id);
+                if let Some(document) = documents.next() {
+                    let mut response = event.response;
+                    if self.engine == Engine::Obscura {
+                        // It hands on what the site has written, and takes what has no type
+                        // for a page.
+                        let (media_type, _) = split_type(&response.mime_type);
+                        response.is_untyped = media_type.is_empty();
+                        response.mime_type = match response.is_untyped {
+                            true => "text/html".to_owned(),
+                            false => media_type,
+                        };
+                    }
+                    document.response = Some(response);
                 }
             }
             "Network.responseReceived" if is_main_frame && event.kind == "Script" => {
@@ -606,10 +890,20 @@ impl Tab {
             // For a document, both have the same name. This event does not have the other.
             "Network.loadingFailed" => {
                 self.receive(&event.request_id);
+                let engine = self.engine;
                 if let Some(next) = self.next_with(&event.request_id) {
-                    next.problem = Some(event.error_text);
+                    // Obscura can add free words to the code.
+                    let problem = event.error_text;
+                    let problem = match problem.split_once(": ") {
+                        Some((code, _)) if engine == Engine::Obscura => code.to_owned(),
+                        _ => problem,
+                    };
+                    next.problem = Some(problem);
                     if event.canceled {
                         self.give_up_next();
+                    } else if engine == Engine::Obscura {
+                        // No page about it comes.
+                        self.shown = self.next.take();
                     }
                 }
             }
@@ -651,6 +945,10 @@ impl Tab {
             }
             _ => {}
         }
+        match self.is_quiet() {
+            true => _ = self.quiet.get_or_insert_with(Instant::now),
+            false => self.quiet = None,
+        }
     }
 
     fn next_with(&mut self, loader: &str) -> Option<&mut Document> {
@@ -668,6 +966,12 @@ impl Tab {
         for start in [&mut self.arrived, &mut self.renewed].into_iter().flatten() {
             *start += time.min(start.elapsed());
         }
+        self.quiet = None;
+    }
+
+    fn is_given_up(&self, request: &str) -> bool {
+        let next = self.next.as_ref().filter(|next| next.is_given_up);
+        next.is_some_and(|next| next.loader == request)
     }
 
     fn keep_script(&mut self, address: String, is_own: bool) {
@@ -699,9 +1003,11 @@ impl Tab {
             }
             None => document.address = frame.url + &frame.url_fragment,
         }
-        self.awaited.clear();
         self.shown = Some(document);
-        self.documents += 1;
+        if self.engine == Engine::Chrome {
+            self.awaited.clear();
+            self.documents += 1;
+        }
         self.arrived = None;
         self.renewed = None;
         self.has_loaded = false;
@@ -711,10 +1017,27 @@ impl Tab {
     /// Another page can be on its way then. The browser only answers when it is there, or
     /// will not come.
     fn is_ready(&self) -> bool {
+        if self.engine == Engine::Obscura {
+            return self.is_ready_in_obscura();
+        }
         let is_done = self.clock.time >= TIME_FOR_SCRIPTS;
         // Nothing more is needed of what is not a page.
         let is_done = |shown: &Document| is_done || !shown.is_page();
         self.shown.as_ref().is_some_and(is_done)
+    }
+
+    /// Whether the answer for `shown` is there, too. Only Obscura shows a page before that.
+    fn has_come(&self) -> bool {
+        let is_known = self.shown.as_ref().is_some_and(Document::is_known);
+        self.engine == Engine::Chrome || is_known
+    }
+
+    fn is_ready_in_obscura(&self) -> bool {
+        let is_quiet = self.quiet.is_some_and(|quiet| quiet.elapsed() >= QUIET);
+        self.shown.as_ref().is_some_and(|shown| {
+            // Nothing more is needed of what is not a page.
+            shown.is_known() && (!shown.is_page() || is_quiet && !self.is_led_on())
+        })
     }
 
     /// Whether `shown` waits for nothing.
@@ -732,14 +1055,20 @@ impl Tab {
         Some((arrived + MAX_PATIENCE).min(renewed + PATIENCE))
     }
 
-    /// When the clock of `shown` goes on. `None` if something else must come first. This can
-    /// be the next page: until it is there, the browser does nothing for this one.
+    /// When the clock of `shown` goes on, or when it is ready in Obscura if nothing comes
+    /// before that. `None` if something else must come first. This can be the next page:
+    /// until it is there, the browser does nothing for this one.
     ///
     /// While the page waits for a site, its clock is not faster than ours. Otherwise it
     /// would take the site for one that does not answer.
     fn next_step(&self) -> Option<Instant> {
-        if self.shown.is_none() || self.clock.is_going || self.is_led_on() {
+        let shown = self.shown.as_ref()?;
+        if self.clock.is_going || self.is_led_on() {
             return None;
+        }
+        if self.engine == Engine::Obscura {
+            let quiet = self.quiet.filter(|_| shown.is_known());
+            return quiet.map(|quiet| quiet + QUIET);
         }
         let step = Duration::from_millis(STEP);
         let step = if self.is_quiet() { step / HASTE } else { step };
@@ -753,6 +1082,14 @@ impl Tab {
     /// Whether another page is on its way.
     fn is_led_on(&self) -> bool {
         self.next.as_ref().is_some_and(|next| !next.is_given_up)
+    }
+
+    fn is_led_on_too_often(&self) -> bool {
+        self.is_led_on()
+            && match self.engine {
+                Engine::Chrome => self.documents >= MAX_DOCUMENTS,
+                Engine::Obscura => self.documents > MAX_DOCUMENTS,
+            }
     }
 }
 
@@ -779,6 +1116,12 @@ impl Document {
         self.problem.is_none() && !self.is_refused() && self.response.as_ref().is_some_and(is_page)
     }
 
+    /// Whether everything is known that decides about it. In Obscura, a page is shown before
+    /// its answer is known. One that is not from a site never has one.
+    fn is_known(&self) -> bool {
+        self.problem.is_some() || self.response.is_some() || Address::parse(&self.address).is_err()
+    }
+
     /// Whether this is not from a site, but from our proxy.
     fn is_refused(&self) -> bool {
         let (name, value) = REFUSAL_MARK;
@@ -788,7 +1131,13 @@ impl Document {
     }
 
     /// What came of it, or an error that is a sentence.
-    fn opened(&self, asked: &Address, is_download: bool, html: String) -> anyhow::Result<Opened> {
+    fn opened(
+        &self,
+        engine: Engine,
+        asked: &Address,
+        is_download: bool,
+        html: String,
+    ) -> anyhow::Result<Opened> {
         let address = Address::parse(&self.address);
         let address = address.map_err(|_| anyhow!(LEADS_NOWHERE))?;
         let site = address.site();
@@ -806,23 +1155,33 @@ impl Document {
         if let Some(problem) = &self.problem
             && status.is_none_or(|status| status < 400)
         {
-            bail!(match code_of(problem) {
+            let sentence = match code_of(problem) {
                 // The proxy has refused it, or did not find it.
-                Some("ERR_TUNNEL_CONNECTION_FAILED") => cannot_reach(&site, is_other_site),
+                Some("ERR_TUNNEL_CONNECTION_FAILED") => {
+                    bail!(cannot_reach(&site, is_other_site));
+                }
+                // This is all that Obscura says then, and also about a site to which this one
+                // leads. More is only in free words, which are not for a sentence.
+                Some(code @ "ERR_FAILED") if engine == Engine::Obscura => format!(
+                    "The browser could not open {site}: {code}. It may be too large, or lead to \
+                     a site that this agent cannot reach."
+                ),
                 Some(code) => format!("The browser could not open {site}: {code}."),
                 None => format!("The browser could not open {site}."),
-            });
+            };
+            bail!(Broken(sentence));
         }
-        let response = self.response.as_ref().context(FAILED)?;
+        let response = self.response.as_ref().ok_or_else(failed)?;
         let is_file = is_download || kind_of(&response.mime_type) == Kind::File;
         let mut headers = response.headers.iter();
         let size = headers.find(|(name, _)| name.eq_ignore_ascii_case("content-length"));
         Ok(Opened {
             address,
-            status: StatusCode::from_u16(response.status).map_err(|_| anyhow!(FAILED))?,
+            status: StatusCode::from_u16(response.status).map_err(|_| failed())?,
             media_type: response.mime_type.clone(),
             size: size.and_then(|(_, size)| size.parse().ok()),
             html: (!is_file).then_some(html),
+            is_untyped: response.is_untyped,
         })
     }
 }
@@ -834,23 +1193,6 @@ fn code_of(problem: &str) -> Option<&str> {
     let name = code.strip_prefix("ERR_")?;
     let is_usual = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
     (!name.is_empty() && name.bytes().all(is_usual)).then_some(code)
-}
-
-/// Never nothing, because a connection does not take that as a limit.
-fn time_until(end: Instant) -> Duration {
-    let left = end.saturating_duration_since(Instant::now());
-    left.max(Duration::from_millis(1))
-}
-
-/// Whether reading can go on after it.
-fn is_harmless(error: &io::Error) -> bool {
-    // The first two are the end of the time.
-    [
-        ErrorKind::WouldBlock,
-        ErrorKind::TimedOut,
-        ErrorKind::Interrupted,
-    ]
-    .contains(&error.kind())
 }
 
 /// A folder for the files of a browser, in which nothing is yet.

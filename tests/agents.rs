@@ -44,6 +44,8 @@ async fn start() -> Server {
             claude_bin: tmp.path().join("claude-bin"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             tpm: PathBuf::new(),
+            obscura_bin: None,
+            stealth: false,
             runtime_dir: tmp.path().join("run"),
             port,
             allowed_hosts: Vec::new(),

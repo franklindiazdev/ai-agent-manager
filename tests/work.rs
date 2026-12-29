@@ -1608,6 +1608,32 @@ async fn serving(mut program: tokio::process::Command) -> (Child, String) {
 }
 
 #[tokio::test]
+async fn the_start_says_which_browser_opens_pages() {
+    let server = start().await;
+    let config = &server.app.config;
+    let obscura = config.data_dir.canonicalize().unwrap().join("obscura");
+    fs::write(&obscura, "").unwrap();
+    fs::set_permissions(&obscura, Permissions::from_mode(0o755)).unwrap();
+    let mut program = program(config);
+    program
+        .env("AGENT_MANAGER_OBSCURA_BIN", &obscura)
+        .env("AGENT_MANAGER_STEALTH", "1")
+        .stdout(Stdio::piped());
+    let mut program = program.spawn().unwrap();
+
+    let mut lines = BufReader::new(program.stdout.take().unwrap()).lines();
+    let mut line = async || {
+        let line = timeout(PATIENCE, lines.next_line()).await;
+        line.expect("it says nothing").unwrap().unwrap()
+    };
+
+    assert!(line().await.starts_with("Listening on "));
+    let obscura = obscura.display();
+    let expected = format!("pages in a browser: Obscura ({obscura}), stealth on");
+    assert_eq!(line().await, expected);
+}
+
+#[tokio::test]
 async fn the_end_of_the_app_ends_its_commands() {
     let mut server = start().await;
     let (mut program, url) = serve(&server.app.config).await;

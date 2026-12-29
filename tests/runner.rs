@@ -13,7 +13,7 @@ use ai_agent_manager::chat::Chats;
 use ai_agent_manager::claude::runner::{
     SessionRef, TurnError, TurnEvent, TurnRequest, TurnResult, run_turn,
 };
-use ai_agent_manager::commands::{NoCommands, browser};
+use ai_agent_manager::commands::{NoCommands, chrome};
 use ai_agent_manager::config::Config;
 use ai_agent_manager::db::Db;
 use ai_agent_manager::events::Events;
@@ -69,6 +69,8 @@ impl Harness {
                 claude_bin,
                 self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
                 tpm: PathBuf::new(),
+                obscura_bin: None,
+                stealth: false,
                 port: 0,
                 allowed_hosts: Vec::new(),
             }),
@@ -381,7 +383,7 @@ async fn search_is_offered_only_with_all_public_sites() {
         assert_eq!(prompt.contains("command_run"), commands);
         assert_eq!(prompt.contains("page_read"), internet != Internet::None);
         assert_eq!(prompt.contains("/home/operator"), commands, "{prompt}");
-        let has_browser = browser().is_some();
+        let has_browser = chrome().is_some();
         assert_eq!(prompt.contains(" as chrome"), commands && has_browser);
     }
 }

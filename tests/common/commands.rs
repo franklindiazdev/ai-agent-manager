@@ -118,6 +118,8 @@ pub fn config(root: &Path) -> Config {
         claude_bin: root.join("claude"),
         self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
         tpm: PathBuf::new(),
+        obscura_bin: None,
+        stealth: false,
         port: 0,
         allowed_hosts: Vec::new(),
     }

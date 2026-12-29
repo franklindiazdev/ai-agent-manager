@@ -1,21 +1,25 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 
 const DEFAULT_PORT: u16 = 7420;
 /// With the resource manager of the kernel, so that other programs can use the TPM, too.
 const DEFAULT_TPM: &str = "/dev/tpmrm0";
 /// The names of all settings in the environment, and whether each is a path.
-const SETTINGS: [(&str, bool); 6] = [
+const SETTINGS: [(&str, bool); 8] = [
     ("AGENT_MANAGER_DATA_DIR", true),
     ("AGENT_MANAGER_AGENTS_DIR", true),
     ("AGENT_MANAGER_PORT", false),
     ("AGENT_MANAGER_ALLOWED_HOSTS", false),
     ("AGENT_MANAGER_CLAUDE_BIN", true),
     ("AGENT_MANAGER_TPM", true),
+    ("AGENT_MANAGER_OBSCURA_BIN", true),
+    ("AGENT_MANAGER_STEALTH", false),
 ];
 
+#[derive(Clone)]
 pub struct Config {
     /// The real path of the operator's home folder.
     pub home_dir: PathBuf,
@@ -36,6 +40,10 @@ pub struct Config {
     pub self_bin: PathBuf,
     /// The TPM for the SSH keys of the agents: a device, or the socket of `swtpm`.
     pub tpm: PathBuf,
+    /// Where the operator says that Obscura is. [`Config::obscura`] finds it.
+    pub obscura_bin: Option<PathBuf>,
+    /// Whether Obscura hides from sites that it is not a usual browser.
+    pub stealth: bool,
 }
 
 impl Config {
@@ -65,6 +73,27 @@ impl Config {
     /// Holds the token or API key that Claude Code logs in with.
     pub fn claude_token_file(&self) -> PathBuf {
         self.data_dir.join("claude-token")
+    }
+
+    /// The real path of Obscura, if it is installed. Looks each time, because that may
+    /// happen while the app runs.
+    pub fn obscura(&self) -> Option<PathBuf> {
+        let found = self
+            .obscura_places()
+            .into_iter()
+            .find(|bin| is_program(bin));
+        found?.canonicalize().ok()
+    }
+
+    /// Where Obscura is looked for, in this order. Each one may be a link, or not be there.
+    pub fn obscura_places(&self) -> Vec<PathBuf> {
+        if let Some(bin) = &self.obscura_bin {
+            return vec![bin.clone()];
+        }
+        // As for Claude Code: a service often has a PATH without this folder.
+        let own = self.home_dir.join(".local/bin");
+        let dirs = self.path_dirs.iter().chain([&own]);
+        dirs.map(|dir| dir.join("obscura")).collect()
     }
 
     /// What the app keeps for an agent: its home, and what Claude Code keeps for it.
@@ -121,6 +150,12 @@ impl Config {
             },
         };
 
+        let stealth = match text("AGENT_MANAGER_STEALTH")?.as_deref() {
+            Some("1") => true,
+            Some("0") | None => false,
+            Some(other) => bail!("AGENT_MANAGER_STEALTH is not 1 or 0: {other}"),
+        };
+
         let data_dir = path("AGENT_MANAGER_DATA_DIR", ".local/share/agent-manager");
         // The XDG specification says to ignore a relative path.
         let runtime_dir = match var("XDG_RUNTIME_DIR").map(PathBuf::from) {
@@ -143,14 +178,22 @@ impl Config {
             claude_bin,
             self_bin: std::env::current_exe().context("cannot find the path of this program")?,
             tpm: var("AGENT_MANAGER_TPM").map_or_else(|| DEFAULT_TPM.into(), PathBuf::from),
+            obscura_bin: var("AGENT_MANAGER_OBSCURA_BIN").map(PathBuf::from),
+            stealth,
         })
     }
+}
+
+fn is_program(path: &Path) -> bool {
+    let about = path.metadata();
+    about.is_ok_and(|about| about.is_file() && about.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
     use std::collections::BTreeSet;
+    use std::fs::{self, Permissions};
 
     use super::*;
 
@@ -178,6 +221,8 @@ mod tests {
         assert_eq!(config.claude_bin, PathBuf::from("/h/.local/bin/claude"));
         assert_eq!(config.self_bin, std::env::current_exe().unwrap());
         assert_eq!(config.tpm, PathBuf::from("/dev/tpmrm0"));
+        assert_eq!(config.obscura_bin, None);
+        assert!(!config.stealth);
     }
 
     #[test]
@@ -193,6 +238,8 @@ mod tests {
             ),
             ("AGENT_MANAGER_CLAUDE_BIN", "/c"),
             ("AGENT_MANAGER_TPM", "/t"),
+            ("AGENT_MANAGER_OBSCURA_BIN", "/o"),
+            ("AGENT_MANAGER_STEALTH", "1"),
         ])
         .unwrap();
 
@@ -202,6 +249,8 @@ mod tests {
         assert_eq!(config.allowed_hosts, ["one.example", "two.example:8000"]);
         assert_eq!(config.claude_bin, PathBuf::from("/c"));
         assert_eq!(config.tpm, PathBuf::from("/t"));
+        assert_eq!(config.obscura_bin, Some(PathBuf::from("/o")));
+        assert!(config.stealth);
     }
 
     #[test]
@@ -251,6 +300,57 @@ mod tests {
         let expected = ["/h/new", "/usr/bin"].map(PathBuf::from);
         assert_eq!(config.path_dirs, expected);
         assert!(load(&[("HOME", "/h")]).unwrap().path_dirs.is_empty());
+    }
+
+    #[test]
+    fn obscura_is_found_as_soon_as_it_is_there() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let home = tmp.path().canonicalize().unwrap();
+        let place = |name: &str, mode: u32| {
+            let path = home.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
+            path
+        };
+        let text = |path: &Path| path.to_str().unwrap().to_owned();
+        let bin = text(&home.join("bin"));
+        let vars = [("HOME", &*text(&home)), ("PATH", &bin)];
+        let config = load(&vars).unwrap();
+        assert_eq!(config.obscura(), None);
+
+        // Not a program.
+        place("bin/obscura", 0o644);
+        assert_eq!(config.obscura(), None);
+        let own = place(".local/bin/obscura", 0o755);
+        assert_eq!(config.obscura(), Some(own));
+        // The PATH comes first.
+        let in_path = place("bin/obscura", 0o755);
+        assert_eq!(config.obscura(), Some(in_path));
+
+        // What the operator says comes before both, also if nothing is there.
+        let elsewhere = home.join("Downloads/obscura");
+        let named = text(&elsewhere);
+        let set = [&vars[..], &[("AGENT_MANAGER_OBSCURA_BIN", &named)]].concat();
+        let config = load(&set).unwrap();
+        assert_eq!(config.obscura(), None);
+        place("Downloads/obscura", 0o755);
+        assert_eq!(config.obscura(), Some(elsewhere));
+    }
+
+    #[test]
+    fn stealth_is_only_on_if_somebody_says_so() {
+        let stealth = |value: &str| {
+            let config = load(&[("HOME", "/h"), ("AGENT_MANAGER_STEALTH", value)]);
+            config.map(|config| config.stealth)
+        };
+
+        assert!(stealth("1").unwrap());
+        assert!(!stealth("0").unwrap());
+        assert!(!stealth("").unwrap());
+        for wrong in ["true", "on", "2", " 1"] {
+            assert!(stealth(wrong).is_err(), "{wrong}");
+        }
     }
 
     #[test]

@@ -162,7 +162,8 @@ pub(super) fn page_definition() -> Tool {
             "browser": {
                 "type": "boolean",
                 "description": "Whether to open the page in a browser, for a page that is built \
-                                by JavaScript. This is slower.",
+                                by JavaScript or that the site does not give otherwise. This is \
+                                slower.",
             },
         }),
         &["url"],
@@ -464,7 +465,8 @@ impl Tools {
             Ok(way) => way,
             Err(reason) => return Ok(Outcome::Refused(reason)),
         };
-        let has_browser = (self.outside.has_browser)();
+        let (look, config) = (self.outside.has_browser, self.app.config.clone());
+        let has_browser = spawn_blocking(move || look(&config)).await?;
         let browser = which.browser && has_browser;
         let job = Job {
             agent_id: self.agent_id.clone(),

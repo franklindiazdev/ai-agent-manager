@@ -46,7 +46,7 @@ mod space;
 pub use limits::{Limit, Limits};
 pub(crate) use limits::{MAX_READER_MEMORY, has_room_for};
 pub use output::LeftOut;
-pub use space::{Browser, browser};
+pub use space::{Browsers, Chrome, chrome};
 
 use limits::{START_TIME, Scope, Space, start_time};
 use output::Output;
@@ -73,6 +73,7 @@ pub enum Program {
         url: String,
         /// The first character of its text to give.
         start: usize,
+        /// Whether to open it in one of `Browsers`.
         browser: bool,
     },
     /// Turns a document into text, see `documents`. It is like a page, but it has no use
@@ -364,13 +365,16 @@ async fn run_in(
     let folder = RunFolder::create(config, &socket)?;
     let home = home.unwrap_or_else(|| folder.path().join("home"));
     let self_bin = std::path::absolute(&config.self_bin)?;
+    let config = config.clone();
     let stop = stop.child_token();
     let _stops_when_dropped = stop.clone().drop_guard();
     // Not on an async thread, because the home may be large, and a folder may be on
     // another computer.
     let preparing_stop = stop.clone();
-    let mut preparing =
-        spawn_blocking(move || Prepared::new(folder, &home, &self_bin, job, &preparing_stop));
+    let mut preparing = spawn_blocking(move || {
+        let browsers = Browsers::find(&config);
+        Prepared::new(folder, &home, &self_bin, &browsers, job, &preparing_stop)
+    });
     let prepared = tokio::select! {
         biased;
         () = stop.cancelled() => {
@@ -407,6 +411,7 @@ impl Prepared {
         folder: RunFolder,
         home: &Path,
         self_bin: &Path,
+        browsers: &Browsers,
         job: Job,
         stop: &CancellationToken,
     ) -> anyhow::Result<Prepared> {
@@ -415,7 +420,7 @@ impl Prepared {
         if !space.has_free(&job.limits) {
             bail!(Limit::Disk);
         }
-        let arguments = space::set_up(folder.path(), home, self_bin, &job)?;
+        let arguments = space::set_up(folder.path(), home, self_bin, browsers, &job)?;
         Ok(Prepared {
             start_time: start_time(&arguments),
             arguments,

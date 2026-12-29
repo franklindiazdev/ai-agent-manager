@@ -923,6 +923,8 @@ mod tests {
                 claude_bin: PathBuf::new(),
                 self_bin: PathBuf::new(),
                 tpm: PathBuf::new(),
+                obscura_bin: None,
+                stealth: false,
             }),
             db,
             events: Events::default(),

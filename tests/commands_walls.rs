@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use ai_agent_manager::access::Site;
-use ai_agent_manager::commands::browser;
+use ai_agent_manager::commands::chrome;
 use ai_agent_manager::sandbox::{Gate, Reach, Visit};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -103,7 +103,7 @@ async fn nothing_of_the_operator_is_there() {
     let inside = root.join("home");
     let command = format!("ls -m / /run /run/manager /home /opt {}", inside.display());
     let finished = agent.run(&command).await;
-    let google = match browser().and_then(|browser| browser.folder) {
+    let google = match chrome().and_then(|browser| browser.folder) {
         Some(_) => "agent, google",
         None => "agent",
     };

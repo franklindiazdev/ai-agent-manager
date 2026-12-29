@@ -61,7 +61,7 @@ Also:
 
 Optional:
 
-- Chrome or Chromium, to read pages built by JavaScript. The snap version doesn't work.
+- [Obscura](https://github.com/h4ckf0r0day/obscura), Chrome or Chromium, to read [pages built by JavaScript](#pages-in-a-browser). Tested with Obscura 0.3.0. The snap version of Chromium doesn't work.
 - `pdftotext` and [MarkItDown](https://github.com/microsoft/markitdown), to [read PDF and Office files](#read-pdf-and-office-files). Tested with 24.02.0 and 0.1.10.
 - A TPM 2.0 and OpenSSH 8.9 or later, to [log in to servers over SSH](#ssh). Tested with 9.6 and a TPM in software (`swtpm`). Your account must be in the group `tss`. On Debian and Ubuntu the package `tpm-udev` makes it. Run `sudo usermod -aG tss $USER` and restart the computer. After that, every program you run can use the TPM. It could use the agents' keys without the checks of the app or clear the TPM. The commands of agents can't.
 
@@ -222,8 +222,20 @@ A folder must be inside your home folder or on another disk. The app refuses you
 
 - The agent can read everything in its folders. Check for passwords first, for example in `.env` files.
 - Never give a folder with a [backup of this app](#data-and-backups). It contains the token and your secret files. The app won't warn you.
-- Folders with programs that you start by name can only be given with "Read". These are `~/bin`, the folders in the app's `PATH` and any folder that contains one of them. If Claude Code or this app is in there too, you can't give the folder at all.
+- Folders with programs that you start by name can only be given with "Read". These are `~/bin`, the folders in the app's `PATH`, the one with Obscura and any folder that contains one of them. If Claude Code or this app is in there too, you can't give the folder at all.
 - Never add a folder to your `PATH` if an agent can change it or could before. Its programs would run with all your rights. The app could even start a fake `claude` from there and give it your token.
+
+#### Pages in a browser
+
+Some pages only show their text after their scripts have run. An agent with internet can open them in Obscura or Chrome if you have one of them. The browser runs in the sandbox for pages and only reaches the sites you allow.
+
+[Obscura](https://github.com/h4ckf0r0day/obscura) is lighter and faster than Chrome. Download it from its releases and put the file `obscura` in `~/.local/bin`. The app uses it from the next page on.
+
+- If you have Chrome too, the app tries a page there when Obscura can't open it or finds almost no text. The site then gets two visits.
+- Obscura can miss text that a page adds late and doesn't follow a page that leads on with a `<meta>` tag. It's a young project, so expect a page that fails now and then.
+- It tells sites that it's Chrome on Windows.
+
+Some sites refuse a browser without a person in front of it. With `AGENT_MANAGER_STEALTH=1`, Obscura tries to hide that. For all of it you need the download with `stealth` in its name. The app doesn't try Chrome then, because Chrome would give it away. Some sites forbid this in their terms, so check them first.
 
 #### SSH
 
@@ -245,7 +257,7 @@ An agent can also make a key in its home. Every command can read that one, so gi
 
 Each command, page and search is a line in the chat. Click it to see the command, its output and the sites it reached or was refused. For SSH you also see each login and each refusal, up to 20. "Stop" ends the reply and its command at once.
 
-The chat doesn't show which notes and files the agent read or saved. For pages in Chrome or Chromium, it doesn't show what the scripts or the browser contact by themselves.
+The chat doesn't show which notes and files the agent read or saved. For pages in a browser, it doesn't show what the scripts or the browser contact by themselves.
 
 ### What can go wrong
 
@@ -505,6 +517,8 @@ Settings are environment variables. `init`, `serve` and `install-service` must s
 | `AGENT_MANAGER_PORT` | `7420` | The port on `127.0.0.1` |
 | `AGENT_MANAGER_ALLOWED_HOSTS` | empty | Other host names for the app, separated by commas, like `agents.example` |
 | `AGENT_MANAGER_CLAUDE_BIN` | the first `claude` in `PATH`, else `~/.local/bin/claude` | The Claude Code program |
+| `AGENT_MANAGER_OBSCURA_BIN` | the first `obscura` in `PATH`, else `~/.local/bin/obscura` | The [Obscura](#pages-in-a-browser) program |
+| `AGENT_MANAGER_STEALTH` | `0` | `1` makes Obscura [harder to recognize](#pages-in-a-browser) |
 | `AGENT_MANAGER_TPM` | `/dev/tpmrm0` | The TPM for [SSH keys](#ssh) |
 
 `install-service` writes the current settings into the service file. It never changes a file that already exists. To change a setting later, edit the file or delete it and run the command again. Then run `systemctl --user daemon-reload` and `systemctl --user restart ai-agent-manager`.
@@ -718,6 +732,9 @@ These are off by default:
 ```sh
 # opens pages of a local server in Chrome, about a minute
 cargo test --test pages_browser -- --ignored
+
+# the same in Obscura
+cargo test --test pages_obscura --test page_read -- --ignored
 
 # needs the internet
 cargo test --test real_net -- --ignored --nocapture --test-threads=1

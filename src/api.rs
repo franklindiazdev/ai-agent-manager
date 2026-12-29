@@ -31,7 +31,7 @@ use crate::agents::role_file::{RoleFile, content_hash};
 use crate::agents::store::{self, Agent, AgentEdit, AgentError, Importable};
 use crate::auth::{self, Attempts, Session};
 use crate::chat::{self, ChatError, Chats, Conversation, Message};
-use crate::commands::{self, NoCommands};
+use crate::commands::{self, Browsers, NoCommands};
 use crate::config::Config;
 use crate::db::Db;
 use crate::documents::{self, Missing};
@@ -314,12 +314,15 @@ struct System {
     documents: Vec<Missing>,
 }
 
-async fn system(State(app): State<App>) -> Json<System> {
-    Json(System {
+async fn system(State(app): State<App>) -> Result<Json<System>, ApiError> {
+    // A folder of the PATH may be on another computer.
+    let look = move || System {
         commands: app.no_commands.reason(),
-        browser: commands::browser().is_some(),
+        browser: Browsers::find(&app.config).is_any(),
         documents: documents::missing_programs(&app.config),
-    })
+    };
+    let system = spawn_blocking(look).await.map_err(anyhow::Error::from)?;
+    Ok(Json(system))
 }
 
 impl IntoResponse for AgentError {

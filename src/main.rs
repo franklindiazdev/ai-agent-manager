@@ -14,7 +14,7 @@ use ai_agent_manager::agents;
 use ai_agent_manager::api::{App, router};
 use ai_agent_manager::auth;
 use ai_agent_manager::chat::{self, Chats};
-use ai_agent_manager::commands::{self, NoCommands};
+use ai_agent_manager::commands::{self, Browsers, NoCommands};
 use ai_agent_manager::config::Config;
 use ai_agent_manager::db::{BACKUPS, Db};
 use ai_agent_manager::documents;
@@ -242,7 +242,13 @@ async fn serve() -> anyhow::Result<()> {
     // Not waited for, because a name service can take long to answer.
     tokio::spawn(Gate::learn_closed(config.allowed_hosts.clone()));
     tokio::spawn(back_up_daily(db.clone(), config.data_dir.join(BACKUPS)));
-    println!("Listening on http://127.0.0.1:{}", config.port);
+    let started = format!(
+        "Listening on http://127.0.0.1:{}\npages in a browser: {}\n",
+        config.port,
+        Browsers::find(&config)
+    );
+    // Written at once, because who started this may only wait for the first line.
+    print!("{started}");
     let app = App {
         config: Arc::new(config),
         db,

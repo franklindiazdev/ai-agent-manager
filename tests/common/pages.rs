@@ -107,7 +107,8 @@ pub fn request(url: impl Into<String>) -> Request {
     Request {
         url: url.into(),
         start: 0,
-        browser: None,
+        obscura: None,
+        chrome: None,
     }
 }
 

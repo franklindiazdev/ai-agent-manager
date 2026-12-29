@@ -3,16 +3,17 @@
 
 mod common;
 
-use std::fs::{self, Permissions};
+use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ai_agent_manager::pages::{Reader, Request};
+use ai_agent_manager::pages::Request;
 use common::PATIENCE;
+use common::browsers::*;
 use common::pages::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -22,86 +23,6 @@ const ALMOST_NO_TEXT: &str = "This page has almost no text, also in the browser.
 const TOO_LARGE: &str = "The page is larger than 5 MB, which is too large for this tool. If you \
                          can run commands, a command can download it.";
 const FAILED: &str = "The browser failed on this page.";
-
-/// `tests/fixtures/pages/browser.py`, with what a page does in it.
-struct FakeBrowser {
-    tmp: TempDir,
-}
-
-impl FakeBrowser {
-    fn new(page: &str) -> FakeBrowser {
-        let python = Command::new("python3").arg("--version").output();
-        assert!(
-            python.is_ok_and(|python| python.status.success()),
-            "This test needs python3, which stands for the browser."
-        );
-        let tmp = TempDir::new().unwrap();
-        fs::create_dir(tmp.path().join("home")).unwrap();
-        let browser = FakeBrowser { tmp };
-        fs::write(browser.file("page.py"), page).unwrap();
-        // Nothing can start a file that is open for writing. A program that another test
-        // starts at this moment would keep it open, if it were written here.
-        let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pages/browser.py");
-        let installed = Command::new("install")
-            .arg("--mode=755")
-            .args([program, browser.file("chrome")])
-            .status();
-        assert!(installed.unwrap().success());
-        browser
-    }
-
-    /// One that shows this page.
-    fn showing(page: &str) -> FakeBrowser {
-        let browser = FakeBrowser::new("html = open(os.path.join(HERE, 'page.html')).read()");
-        fs::write(browser.file("page.html"), page).unwrap();
-        browser
-    }
-
-    fn file(&self, name: &str) -> PathBuf {
-        self.tmp.path().join(name)
-    }
-
-    fn request(&self, url: &str) -> Request {
-        Request {
-            browser: Some(self.file("chrome")),
-            ..request(url)
-        }
-    }
-
-    fn read_within(&self, time_limit: Duration, url: &str) -> anyhow::Result<String> {
-        let reader = Reader {
-            home: self.file("home"),
-            ..reader(time_limit)
-        };
-        reader.read(&self.request(url))
-    }
-
-    fn read(&self, url: &str) -> String {
-        self.read_within(PATIENCE, url).unwrap()
-    }
-
-    fn problem(&self, url: &str) -> String {
-        self.read_within(PATIENCE, url).unwrap_err().to_string()
-    }
-
-    /// Lines of JSON that the program has kept.
-    fn kept(&self, name: &str) -> Vec<Value> {
-        let lines = fs::read_to_string(self.file(name)).unwrap();
-        let lines = lines
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap());
-        lines.collect()
-    }
-
-    /// The parameters of all commands with this name.
-    fn commands(&self, method: &str) -> Vec<Value> {
-        let commands = self.kept("commands").into_iter();
-        commands
-            .filter(|command| command["method"] == method)
-            .map(|command| command["params"].clone())
-            .collect()
-    }
-}
 
 #[test]
 fn a_browser_gives_the_page() {
@@ -934,6 +855,24 @@ fn a_large_message_about_something_else_is_no_error() {
     assert!(browser.read(URL).ends_with("\n\ntext"));
 }
 
+/// As the app writes it, and starts something else just then, which still has the file.
+#[test]
+fn a_program_that_is_still_open_for_writing_is_waited_for() {
+    let page = "html = '<p>' + 'text ' * 100";
+    for browser in [FakeBrowser::new(page), FakeBrowser::obscura(page)] {
+        let writer = File::options().append(true).open(browser.program());
+        let writer = writer.unwrap();
+        assert!(Command::new(browser.program()).spawn().is_err());
+        thread::scope(|scope| {
+            let read = scope.spawn(|| browser.read(URL));
+            thread::sleep(Duration::from_millis(300));
+            assert!(!browser.was_started());
+            drop(writer);
+            assert!(read.join().unwrap().contains("text text"));
+        });
+    }
+}
+
 #[test]
 fn a_browser_that_fails_is_an_error() {
     let not_started = "The browser could not be started.";
@@ -974,17 +913,6 @@ fn a_browser_that_fails_is_an_error() {
         "#,
     );
     assert!(noisy.read(URL).ends_with("\n\ntext"));
-}
-
-/// Waits until a process has ended. One that nobody has asked for its exit code yet
-/// counts as ended.
-fn assert_ends(process: &Value) {
-    let start = Instant::now();
-    let stat = Path::new("/proc").join(process.to_string()).join("stat");
-    while fs::read_to_string(&stat).is_ok_and(|stat| !stat.contains(") Z ")) {
-        assert!(start.elapsed() < PATIENCE, "process {process} still runs");
-        thread::sleep(Duration::from_millis(10));
-    }
 }
 
 #[test]
@@ -1230,7 +1158,7 @@ async fn chrome_opens_pages() {
             ..Program::new()
         };
         let request = Request {
-            browser: Some(program.clone()),
+            chrome: Some(program.clone()),
             ..request(format!("http://page.localhost{path}"))
         };
         let output = reader.run(&serde_json::to_string(&request).unwrap());
@@ -1424,15 +1352,4 @@ fn wait_as_told(path: &str) -> &str {
 
 fn script(text: &str) -> Vec<u8> {
     answer("200 OK", "Content-Type: text/javascript\r\n", text)
-}
-
-/// The arguments of a process that has `text` in them.
-fn process_with(text: &str) -> Option<String> {
-    let processes = fs::read_dir("/proc").unwrap();
-    let mut arguments = processes.filter_map(|process| {
-        // It can have ended meanwhile.
-        let arguments = fs::read(process.unwrap().path().join("cmdline")).ok()?;
-        Some(String::from_utf8_lossy(&arguments).into_owned())
-    });
-    arguments.find(|arguments| arguments.contains(text))
 }

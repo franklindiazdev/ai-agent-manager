@@ -30,7 +30,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agents::role_file::content_hash;
 use crate::api::App;
-use crate::commands;
+use crate::commands::{self, Browsers};
+use crate::config::Config;
 use crate::documents;
 use crate::files::FileError;
 use crate::notes::NoteError;
@@ -130,7 +131,7 @@ pub struct Outside {
     /// under which the app can be reached.
     pub new_gate: Box<dyn Fn(Reach, Vec<String>) -> Gate + Send + Sync>,
     /// Whether this computer has a browser for pages. Asked for each page.
-    pub has_browser: fn() -> bool,
+    pub has_browser: fn(&Config) -> bool,
     /// How long a page may take in all.
     pub page_time: Duration,
     /// What the conversion of a document may use.
@@ -145,7 +146,7 @@ impl Default for Outside {
     fn default() -> Outside {
         Outside {
             new_gate: Box::new(Gate::new),
-            has_browser: || commands::browser().is_some(),
+            has_browser: |config| Browsers::find(config).is_any(),
             page_time: work::PAGE_TIME_LIMIT,
             documents: documents::Limits::default(),
             free_space: commands::Limits::default().free_space,

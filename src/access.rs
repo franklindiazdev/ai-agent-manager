@@ -956,16 +956,33 @@ fn no_answer(config: &Config, given: &Given) -> AccessError {
 
 /// Refuses a folder that an agent may change if programs are started from it, or from a
 /// folder in it, by their name: the agent could put its own ones there, and they would run
-/// outside of its sandbox. Such a folder counts also before it exists.
+/// outside of its sandbox. Such a folder counts also before it exists. The same goes for the
+/// one with Obscura, which the operator may start, too, and which other agents use.
 fn check_outside_path(config: &Config, given: &Given) -> Result<(), AccessError> {
     if !given.change {
         return Ok(());
     }
+    let help = match given.field {
+        "folders" => "Give it only with Read, or choose another folder.",
+        _ => "Choose another folder.",
+    };
     // The login of the operator may add this one, also if the app does not have it.
     let own = config.home_dir.join("bin");
     let mut dirs = config.path_dirs.iter().chain([&own]);
     let Some(dir) = dirs.find_map(|dir| held(dir, given.path)) else {
-        return Ok(());
+        // Where the links lead counts, and also if it is not there, or the agent could put its
+        // own one there.
+        let obscura = config.obscura_places();
+        if obscura
+            .iter()
+            .all(|place| held(place, given.path).is_none())
+        {
+            return Ok(());
+        }
+        let name = name(config, given.path);
+        return Err(given.refuse(format!(
+            "{name} cannot be changed by an agent, because this app starts Obscura from it. {help}"
+        )));
     };
     // The way there can lead through a link, and so through a name from an agent.
     let (from, exactly) = match dir == given.path {
@@ -974,10 +991,6 @@ fn check_outside_path(config: &Config, given: &Given) -> Result<(), AccessError>
             let exactly = format!(" The programs are started from {}.", name(config, &dir));
             ("a folder in it", exactly)
         }
-    };
-    let help = match given.field {
-        "folders" => "Give it only with Read, or choose another folder.",
-        _ => "Choose another folder.",
     };
     let name = name(config, given.path);
     Err(given.refuse(format!(
@@ -1333,6 +1346,8 @@ mod tests {
             claude_bin: home.join("claude"),
             self_bin: home.join("ai-agent-manager"),
             tpm: PathBuf::new(),
+            obscura_bin: None,
+            stealth: false,
             home_link: None,
             path_dirs: Vec::new(),
             port: 0,

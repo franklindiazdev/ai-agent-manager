@@ -27,6 +27,7 @@ use tempfile::TempDir;
 use tokio::sync::broadcast::Receiver;
 use tokio::time::{Instant, sleep, timeout};
 
+pub mod browsers;
 pub mod commands;
 pub mod pages;
 pub mod ssh;
@@ -84,6 +85,8 @@ pub async fn start_as(chats: Chats, prepare: impl FnOnce(&mut App)) -> Server {
             claude_bin: repository("tests/fake-claude"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             tpm: PathBuf::new(),
+            obscura_bin: None,
+            stealth: false,
             port,
             allowed_hosts: Vec::new(),
         }),

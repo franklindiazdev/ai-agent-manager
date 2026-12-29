@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use ai_agent_manager::access::{self, Internet, Site};
 use ai_agent_manager::chat::Chats;
-use ai_agent_manager::commands::browser;
+use ai_agent_manager::commands::chrome;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use serde_json::{Value, json};
 use tokio::time::timeout;
@@ -92,7 +92,7 @@ async fn a_page_that_scripts_build_needs_the_browser() {
     let call = call_to("page_read", json!({ "url": url, "browser": true }));
     let with = answer(&say(&caller, call).await);
     assert!(
-        browser().is_some(),
+        chrome().is_some(),
         "this computer has no browser for this test"
     );
     assert_eq!(quotes(&with), 10);

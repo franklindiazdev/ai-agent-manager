@@ -10,6 +10,7 @@
 
 mod address;
 mod browser;
+mod connection;
 mod markdown;
 
 use std::env;
@@ -28,6 +29,7 @@ use ureq::{Agent, Body, Proxy};
 
 use crate::words::with_commas;
 pub use address::{Address, check_address};
+use browser::{Broken, Engine};
 use markdown::convert;
 pub use markdown::{Markdown, to_markdown};
 
@@ -55,9 +57,12 @@ pub struct Request {
     pub url: String,
     /// The first character of the text to give.
     pub start: usize,
-    /// The program that starts a browser without a window. Without one, the page is
-    /// read as the site sends it.
-    pub browser: Option<PathBuf>,
+    /// The program that starts Obscura. Without this one and the next one, the page is read
+    /// as the site sends it.
+    pub obscura: Option<PathBuf>,
+    /// The program that starts Chrome without a window. With Obscura, it is only for a second
+    /// try.
+    pub chrome: Option<PathBuf>,
 }
 
 /// Runs `page-read`, and returns the answer for the agent. An error is a sentence for
@@ -102,6 +107,8 @@ struct Page {
     address: Address,
     status: StatusCode,
     title: Option<String>,
+    /// Whether it is a page with almost no text, and not a file.
+    is_almost_empty: bool,
     /// What the agent should know about it.
     remarks: Vec<String>,
     text: String,
@@ -122,9 +129,12 @@ impl Reader {
     /// in its thread until then.
     pub fn read(&self, request: &Request) -> anyhow::Result<String> {
         let address = check_address(&request.url).map_err(Error::msg)?;
-        let page = match &request.browser {
-            Some(browser) => self.open(browser, &address)?,
-            None => self.get(address)?,
+        let page = match (&request.obscura, &request.chrome) {
+            (None, None) => self.get(address)?,
+            (None, Some(chrome)) => {
+                self.open(Engine::Chrome, chrome, &address, self.time_limit, false)?
+            }
+            (Some(obscura), chrome) => self.try_both(obscura, chrome.as_deref(), &address)?,
         };
         page.answer(request.start)
     }
@@ -236,11 +246,70 @@ impl Reader {
         }
     }
 
-    /// Opens a page in a browser, which runs its scripts.
-    fn open(&self, program: &Path, address: &Address) -> anyhow::Result<Page> {
-        let opened = browser::open(program, &self.home, address, self.time_limit)?;
+    /// Opens a page in Obscura, and once more in Chrome if that one may do better.
+    fn try_both(
+        &self,
+        obscura: &Path,
+        chrome: Option<&Path>,
+        address: &Address,
+    ) -> anyhow::Result<Page> {
+        let end = Instant::now() + self.time_limit;
+        let has_second = chrome.is_some();
+        let first = self.open(
+            Engine::Obscura,
+            obscura,
+            address,
+            self.time_limit,
+            has_second,
+        );
+        let may_do_better = match &first {
+            Ok(page) => page.is_almost_empty,
+            Err(error) => error.is::<Broken>(),
+        };
+        let left = end.saturating_duration_since(Instant::now());
+        let may_try = may_do_better && has_time_for_second(left, self.time_limit);
+        let Some(chrome) = chrome.filter(|_| may_try) else {
+            return first;
+        };
+        let second = self.open(Engine::Chrome, chrome, address, left, false);
+        match (first, second) {
+            (Ok(first), Ok(second)) if second.is_almost_empty && first.is_longer(&second) => {
+                Ok(first)
+            }
+            (Ok(first), Err(_)) => Ok(first),
+            // Of two errors, that of Chrome says more, for example that a site is refused.
+            (_, second) => second,
+        }
+    }
+
+    /// Opens a page in a browser, which runs its scripts. `has_second` is whether another one
+    /// may try after it.
+    fn open(
+        &self,
+        engine: Engine,
+        program: &Path,
+        address: &Address,
+        time_limit: Duration,
+        has_second: bool,
+    ) -> anyhow::Result<Page> {
+        // What is wrong with a page shows later.
+        let has_enough = |html: &str| {
+            convert(html.to_owned(), address).map_or(true, |page| !has_few_chars(&page.text))
+        };
+        let opened = browser::open(
+            engine,
+            program,
+            &self.home,
+            address,
+            time_limit,
+            &has_enough,
+            has_second,
+        )?;
         let mut page = Page::new(opened.address, opened.status);
         match opened.html {
+            Some(html) if opened.is_untyped && is_binary(&html) => {
+                page.remarks.push(describe_file("", opened.size));
+            }
             Some(html) => page.fill(html, true)?,
             None => {
                 let file = describe_file(&opened.media_type, opened.size);
@@ -257,6 +326,7 @@ impl Page {
             address,
             status,
             title: None,
+            is_almost_empty: false,
             remarks: Vec::new(),
             text: String::new(),
         }
@@ -265,7 +335,8 @@ impl Page {
     /// Turns HTML into the title and the text.
     fn fill(&mut self, html: String, in_browser: bool) -> anyhow::Result<()> {
         let markdown = convert(html, &self.address)?;
-        if has_few_chars(&markdown.text) {
+        self.is_almost_empty = has_few_chars(&markdown.text);
+        if self.is_almost_empty {
             let remark = match in_browser {
                 true => "This page has almost no text, also in the browser.",
                 false => {
@@ -281,6 +352,10 @@ impl Page {
         self.title = markdown.title;
         self.text = markdown.text;
         Ok(())
+    }
+
+    fn is_longer(&self, other: &Page) -> bool {
+        self.text.chars().count() > other.text.chars().count()
     }
 
     /// What the agent gets: what is known about the page, an empty line, and the part of
@@ -418,6 +493,20 @@ fn kind_of(media_type: &str) -> Kind {
         _ if is_text => Kind::Text,
         _ => Kind::File,
     }
+}
+
+/// Whether another browser may try, if so much is left of the time for a page.
+fn has_time_for_second(left: Duration, time_limit: Duration) -> bool {
+    left >= time_limit / 3
+}
+
+/// Whether this was made of the bytes of a file. Hardly any text has more than a few of these
+/// characters. The browser leaves out zeros, by which `receive` knows a file. U+FFFD does not
+/// count: a page in an old encoding has many if it does not say so.
+fn is_binary(html: &str) -> bool {
+    let is_odd = |c: &char| c.is_control() && !c.is_whitespace();
+    let count = html.chars().filter(is_odd).count();
+    count > html.chars().count() / 100
 }
 
 /// For an answer that does not say what it is.

@@ -39,6 +39,8 @@ fn config(dir: PathBuf, port: u16) -> Config {
         claude_bin: dir.join("claude"),
         self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
         tpm: PathBuf::new(),
+        obscura_bin: None,
+        stealth: false,
         runtime_dir: dir.join("run"),
         data_dir: dir,
         port,

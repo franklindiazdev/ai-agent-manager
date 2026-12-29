@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, Permissions};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -48,6 +48,8 @@ fn config(tmp: &TempDir) -> Config {
         claude_bin: home.join("Programs/claude"),
         self_bin: home.join("Tools/ai-agent-manager"),
         tpm: PathBuf::new(),
+        obscura_bin: None,
+        stealth: false,
         home_link: None,
         path_dirs: Vec::new(),
         home_dir: home,
@@ -788,6 +790,73 @@ async fn folders_from_which_programs_are_started_cannot_be_changed() {
     let access = with(json!({ "commands": true, "work_dir": "~/Scripts/other" }));
     s.allow(&id, access).await;
     s.check(&id).await.unwrap();
+}
+
+/// The operator may start it, too, and all agents use it.
+#[tokio::test]
+async fn the_folder_of_obscura_cannot_be_changed() {
+    let tmp = home();
+    let mut config = config(&tmp);
+    let downloads = config.home_dir.join("Downloads");
+    // It is not there yet, so an agent could put its own one there.
+    config.obscura_bin = Some(downloads.join("tools/obscura"));
+    let s = start_with(config, tmp).await;
+    let id = s.agent("helper").await;
+    fs::create_dir_all(downloads.join("other")).unwrap();
+
+    for path in ["~/Downloads", "~/Downloads/tools"] {
+        let reason = obscura_from(path);
+        let access = with(json!({ "commands": true, "work_dir": path }));
+        let message = refused(s.put(&id, access).await, "work_dir");
+        assert_eq!(message, format!("{reason} Choose another folder."));
+        let access = with(json!({ "commands": true, "folders": folder(path) }));
+        let message = refused(s.put(&id, access).await, "folders");
+        let help = "Give it only with Read, or choose another folder.";
+        assert_eq!(message, format!("{reason} {help}"));
+    }
+    // To read it does no harm, nor does a folder next to it.
+    for (path, change) in [("~/Downloads", false), ("~/Downloads/other", true)] {
+        let folders = json!([{ "path": path, "change": change }]);
+        s.allow(&id, with(json!({ "commands": true, "folders": folders })))
+            .await;
+    }
+}
+
+fn obscura_from(path: &str) -> String {
+    format!("\"{path}\" cannot be changed by an agent, because this app starts Obscura from it.")
+}
+
+/// Who can change a link on the way decides what is started, also if it leads nowhere now.
+#[tokio::test]
+async fn no_link_to_obscura_can_be_changed() {
+    let tmp = home();
+    let config = config(&tmp);
+    let home = config.home_dir.clone();
+    let version = home.join("Apps/obscura-0.3");
+    let program = version.join("obscura");
+    for folder in [&version, &home.join("Links"), &home.join(".local/bin")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    fs::write(&program, "").unwrap();
+    fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+    symlink(&version, home.join("Links/current")).unwrap();
+    let usual = home.join(".local/bin/obscura");
+    symlink(home.join("Links/current/obscura"), usual).unwrap();
+    assert_eq!(config.obscura(), Some(program));
+    let s = start_with(config, tmp).await;
+    let id = s.agent("helper").await;
+
+    for is_there in [true, false] {
+        if !is_there {
+            fs::rename(&version, home.join("elsewhere")).unwrap();
+        }
+        for path in ["~/Apps", "~/Links"] {
+            let access = with(json!({ "commands": true, "folders": folder(path) }));
+            let message = refused(s.put(&id, access).await, "folders");
+            let reason = obscura_from(path);
+            assert!(message.starts_with(&reason), "{is_there}: {message}");
+        }
+    }
 }
 
 /// The operator gave it before the app refused it, or it came to the PATH later.

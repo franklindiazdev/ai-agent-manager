@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use ai_agent_manager::commands::{self, Program, browser, run};
+use ai_agent_manager::commands::{self, Program, chrome, run};
 use ai_agent_manager::sandbox::{Gate, Reach, Visit};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -152,7 +152,7 @@ print(r.urlopen('http://$host:8000/').status)\"
 #[tokio::test]
 async fn a_browser_opens_a_page_of_the_same_command() {
     let agent = Agent::new();
-    let Some(browser) = browser() else {
+    let Some(browser) = chrome() else {
         let finished = agent.run("type chrome").await;
         assert_ne!(finished.exit_code, Some(0), "{}", finished.output);
         return;
@@ -174,6 +174,59 @@ async fn a_browser_opens_a_page_of_the_same_command() {
 
     // Only the script of the page has put this there.
     assert!(finished.output.contains(">42<"), "{finished:?}");
+}
+
+/// It comes from a folder that the command does not see.
+#[tokio::test]
+async fn obscura_is_there_with_the_proxy_and_stealth() {
+    for (stealth, internet) in [(false, true), (true, true), (true, false)] {
+        let mut agent = Agent::new();
+        let downloads = agent.root.join("home/Downloads");
+        fs::create_dir(&downloads).unwrap();
+        for name in ["obscura", "obscura-worker"] {
+            let program = "#!/bin/sh\necho \"$0 $*\"\n";
+            fs::write(downloads.join(name), program).unwrap();
+            fs::set_permissions(downloads.join(name), Permissions::from_mode(0o755)).unwrap();
+        }
+        agent.config.obscura_bin = Some(downloads.join("obscura"));
+        agent.config.stealth = stealth;
+        let mut job = agent.job(&format!(
+            "obscura fetch 'http://a.example/ b'
+             ls /opt/obscura; /opt/obscura/obscura-worker
+             echo changed >> /opt/obscura/obscura || ls {} || echo $HTTP_PROXY",
+            downloads.display()
+        ));
+        let nothing_found = |_: &str, _| Vec::new();
+        let gate = Gate::with_lookup(Reach::Public, Vec::new(), nothing_found);
+        job.gate = internet.then_some(gate);
+
+        let finished = agent.finish(job).await;
+
+        let lines: Vec<_> = finished.output.lines().collect();
+        let proxy = lines.last().unwrap();
+        let options = match (stealth, internet) {
+            (false, _) => format!(" --proxy {proxy}"),
+            (true, true) => format!(" --proxy {proxy} --stealth"),
+            (true, false) => " --stealth".to_owned(),
+        };
+        assert_eq!(
+            proxy.starts_with("http://127.0.0.1:"),
+            internet,
+            "{lines:?}"
+        );
+        let started = format!("/opt/obscura/obscura{options} fetch http://a.example/ b");
+        assert_eq!(
+            lines[..4],
+            [
+                &*started,
+                "obscura",
+                "obscura-worker",
+                "/opt/obscura/obscura-worker "
+            ]
+        );
+        assert!(lines[4].contains("Read-only file system"), "{lines:?}");
+        assert!(lines[5].contains("No such file or directory"), "{lines:?}");
+    }
 }
 
 /// Programs that run without any trouble with the system calls that are closed.

@@ -4,15 +4,18 @@
 //! missing.
 
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, Permissions};
 use std::net::SocketAddr;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ai_agent_manager::access::{self, Internet};
+use ai_agent_manager::api::App;
 use ai_agent_manager::chat::Chats;
-use ai_agent_manager::commands::{self, NoCommands, browser};
+use ai_agent_manager::commands::{self, NoCommands, chrome};
+use ai_agent_manager::config::Config;
 use ai_agent_manager::sandbox::Gate;
 use ai_agent_manager::tools::{Outside, SessionContext, open_channel, open_channel_with};
 use rmcp::RoleClient;
@@ -194,7 +197,7 @@ impl Caller {
 fn parts(answer: &str) -> (Vec<&str>, &str, Vec<&str>) {
     let (before, page, mut after) = parts_with("page", answer);
     // Depends on the computer that runs the tests.
-    if browser().is_none() {
+    if chrome().is_none() {
         assert_eq!(after.pop(), Some(NO_BROWSER), "{answer}");
     }
     (before, page.strip_suffix('\n').unwrap(), after)
@@ -778,7 +781,7 @@ async fn a_page_ends_when_its_call_does() {
         scopes.push(scope(&readers(&name)[0]));
         assert_not_in_arguments(&name);
     }
-    if browser().is_some() {
+    if chrome().is_some() {
         let processes = fs::read_to_string(scopes[1].join("cgroup.procs")).unwrap();
         let is_browser = |id: &str| {
             let name = fs::read_to_string(format!("/proc/{id}/comm"));
@@ -860,7 +863,7 @@ async fn a_browser_reads_what_scripts_have_written() {
     assert!(parts(&without).1.contains(hint), "{without}");
     let (before, page, after) = parts(&with);
     assert_says(&before, "was read");
-    if browser().is_none() {
+    if chrome().is_none() {
         assert!(page.contains(hint), "{with}");
         return;
     }
@@ -873,10 +876,95 @@ async fn a_browser_reads_what_scripts_have_written() {
     assert_eq!(chat.detail(&step).await["visits"], visits);
 }
 
+/// The operator has asked for stealth, and Chrome from the same address would undo it.
+#[tokio::test]
+async fn with_stealth_only_obscura_opens_a_page() {
+    let web = Web::start(|_, _| html(&some_text())).await;
+    let chats = Chats::with_times(PATIENCE, PATIENCE, SAVE_EVERY);
+    let prepare = |app: &mut App| {
+        let config = Arc::get_mut(&mut app.config).unwrap();
+        let program = config.data_dir.join("obscura");
+        // It does not start, which would otherwise be a reason for a second try.
+        fs::write(&program, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&program, Permissions::from_mode(0o755)).unwrap();
+        config.obscura_bin = Some(program);
+        config.stealth = true;
+    };
+    let chat = Chat::with(start_as(chats, prepare).await).await;
+    chat.allow(Internet::Sites, false).await;
+    let caller = chat.caller_on(&web).await;
+
+    let read = answer(&caller.send(opens("http://example.com/")).await);
+
+    // There is a browser, also on a computer without Chrome.
+    let (before, page, after) = parts_with("page", &read);
+    assert_says(&before, "could not be read");
+    assert_eq!(page, "The browser could not be started.\n");
+    assert!(after.is_empty(), "{read}");
+    assert!(web.asked().is_empty());
+}
+
+/// The real one, in the sandbox of the app. The site can tell it from Chrome.
+#[tokio::test]
+#[ignore = "needs Obscura"]
+async fn obscura_reads_pages_in_the_sandbox() {
+    let obscura = Config::load().unwrap().obscura();
+    let obscura = obscura.expect("this computer has no Obscura");
+    for stealth in [false, true] {
+        let web = Web::start(|_, path| match path {
+            "/on" => moved("http://www.example.com/js"),
+            "/out" => html("<script>location = 'https://example.net/'</script>"),
+            _ => html(
+                "<title>Quotes</title><p id=q></p><script>
+                 document.querySelector('#q').textContent =
+                     navigator.userAgent + ' Written by a script.'.repeat(20);
+                 fetch('http://example.net/tracker').catch(() => {});
+                 </script>",
+            ),
+        })
+        .await;
+        let chats = Chats::with_times(PATIENCE, PATIENCE, SAVE_EVERY);
+        let prepare = |app: &mut App| {
+            let config = Arc::get_mut(&mut app.config).unwrap();
+            config.obscura_bin = Some(obscura.clone());
+            config.stealth = stealth;
+        };
+        let chat = Chat::with(start_as(chats, prepare).await).await;
+        chat.allow(Internet::Sites, false).await;
+        let caller = chat.caller_on(&web).await;
+
+        let read = answer(&caller.send(opens("http://shop.example.com/on")).await);
+        let failed = answer(&caller.send(opens("http://example.com/out")).await);
+
+        let (before, page, after) = parts_with("page", &read);
+        assert_says(&before, "was read");
+        assert!(
+            page.starts_with("Address: http://www.example.com/js\nTitle: Quotes\n"),
+            "{read}"
+        );
+        assert!(page.contains("Windows NT"), "{read}");
+        assert!(page.contains("Written by a script. Written"), "{read}");
+        assert!(after.is_empty(), "{read}");
+        let asked = web.asked();
+        let read = asked.iter().filter(|asked| *asked == "www.example.com/js");
+        assert_eq!(read.count(), 1, "{asked:?}");
+
+        let (before, said, after) = parts_with("page", &failed);
+        assert_says(&before, "could not be read");
+        assert!(said.contains("example.net"), "{failed}");
+        assert_eq!(after, [format!("Not reached: example.net ({NOT_A_SITE})")]);
+        // With stealth, Chrome does not try it again.
+        let tries = asked.iter().filter(|asked| *asked == "example.com/out");
+        let expected = if stealth || chrome().is_none() { 1 } else { 2 };
+        assert_eq!(tries.count(), expected, "{asked:?}");
+        assert!(!asked.iter().any(|asked| asked.starts_with("example.net")));
+    }
+}
+
 /// Only these are shown of all the sites that a browser contacts.
 #[tokio::test]
 async fn the_sites_that_a_page_in_a_browser_leads_to_are_shown() {
-    if browser().is_none() {
+    if chrome().is_none() {
         println!("this computer has no browser, so nothing was tested");
         return;
     }
@@ -929,7 +1017,7 @@ async fn without_a_browser_a_page_is_read_as_the_site_sends_it() {
     .await;
     let chat = Chat::with_internet(Internet::Sites).await;
     let outside = Outside {
-        has_browser: || false,
+        has_browser: |_| false,
         ..web.outside()
     };
     let caller = chat.caller_with(outside).await;
@@ -954,7 +1042,7 @@ async fn a_page_that_takes_too_long_is_given_up() {
     let outside = Outside {
         page_time: Duration::from_secs(1),
         // It is not started. Without one, the answer would have one more line.
-        has_browser: || true,
+        has_browser: |_| true,
         ..web.outside()
     };
     let caller = chat.caller_with(outside).await;
@@ -992,7 +1080,7 @@ async fn only_without_a_browser_the_log_says_what_is_refused() {
 
         let refused = |site| format!("a sandbox was refused a connection to {site}: {NOT_A_SITE}");
         let mut expected = vec![refused("one.example.net")];
-        if browser().is_none() {
+        if chrome().is_none() {
             expected.push(refused("two.example.net"));
         }
         // Not a word about the path of an address either.

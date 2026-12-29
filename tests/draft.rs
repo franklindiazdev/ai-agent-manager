@@ -82,6 +82,8 @@ async fn app(dir: &Path, port: u16) -> App {
             claude_bin: dir.join("claude"),
             self_bin: env!("CARGO_BIN_EXE_ai-agent-manager").into(),
             tpm: PathBuf::new(),
+            obscura_bin: None,
+            stealth: false,
             port,
             allowed_hosts: Vec::new(),
         }),

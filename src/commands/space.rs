@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
+use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -12,6 +13,7 @@ use anyhow::Context;
 use serde::Serialize;
 
 use super::{Job, Program};
+use crate::config::Config;
 use crate::documents;
 use crate::files;
 use crate::pages;
@@ -66,33 +68,150 @@ const OWN_FILES: &[(&str, &str)] = &[
 /// `ssh` does not know the variables for the proxy.
 const SSH_CONFIG: &str = "Host *\n    ProxyCommand /opt/agent/bin/ai-agent-manager connect %h %p\n";
 
-/// The programs that `browser` looks for, and the folder that each one needs besides
+/// Where Obscura is in the sandbox. It comes from a folder that no sandbox sees.
+const OBSCURA: &str = "/opt/obscura/obscura";
+/// A second program of Obscura, for work on many pages. It looks for it next to itself.
+const OBSCURA_WORKER: &str = "obscura-worker";
+
+/// The programs that `chrome` looks for, and the folder that each one needs besides
 /// `/usr`. A browser from a snap does not run in a sandbox like this.
-const BROWSERS: &[(&str, Option<&str>)] = &[
+const CHROMES: &[(&str, Option<&str>)] = &[
     ("/opt/google/chrome/chrome", Some("/opt/google/chrome")),
     ("/usr/lib/chromium/chromium", None),
     ("/usr/lib64/chromium-browser/chromium-browser", None),
 ];
 
-/// A browser of this computer that works in the sandbox. In there, it is `chrome`.
-pub struct Browser {
+/// The browsers of this computer that work in the sandbox. In there, they are `obscura` and
+/// `chrome`.
+pub struct Browsers {
+    obscura: Option<Obscura>,
+    chrome: Option<Chrome>,
+    stealth: bool,
+}
+
+struct Obscura {
+    program: PathBuf,
+    worker: Option<PathBuf>,
+}
+
+/// Chrome or Chromium.
+pub struct Chrome {
     pub program: PathBuf,
     /// What the sandbox needs for it besides `/usr`.
     pub folder: Option<PathBuf>,
 }
 
 /// Looks each time, because a browser may be installed while the app runs.
-pub fn browser() -> Option<Browser> {
-    let (program, folder) = BROWSERS
+pub fn chrome() -> Option<Chrome> {
+    let (program, folder) = CHROMES
         .iter()
         .find(|(program, _)| Path::new(program).is_file())?;
-    Some(Browser {
+    Some(Chrome {
         program: program.into(),
         folder: folder.map(PathBuf::from),
     })
 }
 
-impl Browser {
+impl Browsers {
+    /// Looks each time, as `chrome` does.
+    pub fn find(config: &Config) -> Browsers {
+        let obscura = config.obscura().map(|program| Obscura {
+            worker: Some(program.with_file_name(OBSCURA_WORKER)).filter(|worker| worker.is_file()),
+            program,
+        });
+        Browsers {
+            obscura,
+            chrome: chrome(),
+            stealth: config.stealth,
+        }
+    }
+
+    /// Whether there is one for pages.
+    pub fn is_any(&self) -> bool {
+        self.obscura.is_some() || self.chrome.is_some()
+    }
+
+    /// Those that open a page, as they are called in the sandbox: Obscura, and Chrome in its
+    /// place or for a second try.
+    fn for_page(&self) -> (Option<PathBuf>, Option<PathBuf>) {
+        let own = |name: &str| Some(Path::new(OWN_PROGRAMS).join(name));
+        match &self.obscura {
+            // A second visit from the same address, by a browser that says what it is, would
+            // give the first one away.
+            Some(_) if self.stealth || self.chrome.is_none() => (own("obscura"), None),
+            Some(_) => (own("obscura"), own("chrome")),
+            // Also if there is none any more. Then it is an error that it does not start.
+            None => (None, own("chrome")),
+        }
+    }
+
+    /// Puts them into the sandbox. `run` is the folder for its files.
+    fn mount(&self, arguments: &mut Arguments, run: &Path, proxy: bool) -> anyhow::Result<()> {
+        let mut scripts = Vec::new();
+        if let Some(chrome) = &self.chrome {
+            scripts.push(("chrome", chrome.script(proxy)));
+            if let Some(folder) = &chrome.folder {
+                arguments.mount("--ro-bind", folder, folder);
+            }
+        }
+        if let Some(obscura) = &self.obscura {
+            scripts.push(("obscura", self.obscura_script(proxy)));
+            let inside = Path::new(OBSCURA);
+            arguments.mount("--ro-bind", &obscura.program, inside);
+            if let Some(worker) = &obscura.worker {
+                arguments.mount("--ro-bind", worker, &inside.with_file_name(OBSCURA_WORKER));
+            }
+        }
+        for (name, script) in scripts {
+            let path = run.join(name);
+            write(&path, script)?;
+            fs::set_permissions(&path, Permissions::from_mode(0o700))?;
+            arguments.mount("--ro-bind", &path, &Path::new(OWN_PROGRAMS).join(name));
+        }
+        Ok(())
+    }
+
+    /// Starts Obscura. Options of the caller come last.
+    fn obscura_script(&self, proxy: bool) -> String {
+        let proxy = match proxy {
+            true => format!(" --proxy http://{PROXY_ADDRESS}"),
+            false => String::new(),
+        };
+        let stealth = if self.stealth { " --stealth" } else { "" };
+        format!("#!/bin/sh\nexec {OBSCURA}{proxy}{stealth} \"$@\"\n")
+    }
+}
+
+/// For the log.
+impl fmt::Display for Browsers {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let missing = match self.stealth {
+            true => ", stealth is set, but Obscura is not installed",
+            false => "",
+        };
+        match (&self.obscura, &self.chrome) {
+            (Some(obscura), _) => {
+                let stealth = if self.stealth { "on" } else { "off" };
+                let program = obscura.program.display();
+                write!(f, "Obscura ({program}), stealth {stealth}")
+            }
+            (None, Some(chrome)) => {
+                let program = chrome.program.display();
+                write!(f, "{} ({program}){missing}", chrome.name())
+            }
+            (None, None) => write!(f, "none{missing}"),
+        }
+    }
+}
+
+impl Chrome {
+    fn name(&self) -> &'static str {
+        match self.program.ends_with("chrome") {
+            true => "Chrome",
+            false => "Chromium",
+        }
+    }
+
     /// Starts the browser without a window and without a sandbox of its own, which
     /// it cannot make in this one. Its settings are new each time, so that several
     /// can run at once. Options of the caller come last, and win.
@@ -116,6 +235,7 @@ pub(super) fn set_up(
     run: &Path,
     home: &Path,
     self_bin: &Path,
+    browsers: &Browsers,
     job: &Job,
 ) -> anyhow::Result<Vec<OsString>> {
     let proxy = job.gate.is_some();
@@ -133,10 +253,15 @@ pub(super) fn set_up(
             start,
             browser,
         } => {
+            let (obscura, chrome) = match browser {
+                true => browsers.for_page(),
+                false => (None, None),
+            };
             let request = pages::Request {
                 url: url.clone(),
                 start: *start,
-                browser: browser.then(|| format!("{OWN_PROGRAMS}/chrome").into()),
+                obscura,
+                chrome,
             };
             reader("page-read", &channel, PAGE, &request)?
         }
@@ -180,19 +305,9 @@ pub(super) fn set_up(
     }
     let programs = Path::new(OWN_PROGRAMS);
     arguments.mount("--ro-bind", self_bin, &programs.join("ai-agent-manager"));
-    let browser = match job.program {
-        // It has no use for one, and a document may take over what is there.
-        Program::Document { .. } => None,
-        _ => browser(),
-    };
-    if let Some(browser) = browser {
-        let script = run.join("chrome");
-        write(&script, browser.script(proxy))?;
-        fs::set_permissions(&script, Permissions::from_mode(0o700))?;
-        arguments.mount("--ro-bind", &script, &programs.join("chrome"));
-        if let Some(folder) = &browser.folder {
-            arguments.mount("--ro-bind", folder, folder);
-        }
+    // It has no use for one, and a document may take over what is there.
+    if !matches!(job.program, Program::Document { .. }) {
+        browsers.mount(&mut arguments, run, proxy)?;
     }
     arguments.mount("--ro-bind", &channel, Path::new(CHANNEL_DIR));
 
@@ -426,5 +541,66 @@ impl Arguments {
 
     fn mount(&mut self, kind: &str, from: &Path, to: &Path) {
         self.0.extend([kind.into(), from.into(), to.into()]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn browsers(obscura: bool, chrome: bool, stealth: bool) -> Browsers {
+        Browsers {
+            obscura: obscura.then(|| Obscura {
+                program: "/home/you/.local/bin/obscura".into(),
+                worker: None,
+            }),
+            chrome: chrome.then(|| Chrome {
+                program: "/opt/google/chrome/chrome".into(),
+                folder: None,
+            }),
+            stealth,
+        }
+    }
+
+    #[test]
+    fn chrome_comes_after_obscura_except_with_stealth() {
+        let obscura = || Some(PathBuf::from("/opt/agent/bin/obscura"));
+        let chrome = || Some(PathBuf::from("/opt/agent/bin/chrome"));
+        for (has_obscura, has_chrome, stealth, expected) in [
+            (true, true, false, (obscura(), chrome())),
+            (true, true, true, (obscura(), None)),
+            (true, false, false, (obscura(), None)),
+            (false, true, false, (None, chrome())),
+            // Then stealth does nothing.
+            (false, true, true, (None, chrome())),
+            // It went away just now, and does not start.
+            (false, false, false, (None, chrome())),
+        ] {
+            let browsers = browsers(has_obscura, has_chrome, stealth);
+            assert_eq!(browsers.for_page(), expected);
+            assert_eq!(browsers.is_any(), has_obscura || has_chrome);
+        }
+    }
+
+    #[test]
+    fn the_log_says_which_browser_there_is() {
+        let obscura = "Obscura (/home/you/.local/bin/obscura), stealth";
+        let chrome = "Chrome (/opt/google/chrome/chrome)";
+        let missing = "stealth is set, but Obscura is not installed";
+        for (browsers, expected) in [
+            (browsers(true, true, false), format!("{obscura} off")),
+            (browsers(true, false, true), format!("{obscura} on")),
+            (browsers(false, true, false), chrome.to_owned()),
+            (browsers(false, true, true), format!("{chrome}, {missing}")),
+            (browsers(false, false, false), "none".to_owned()),
+            (browsers(false, false, true), format!("none, {missing}")),
+        ] {
+            assert_eq!(browsers.to_string(), expected);
+        }
+        let chromium = Chrome {
+            program: "/usr/lib/chromium/chromium".into(),
+            folder: None,
+        };
+        assert_eq!(chromium.name(), "Chromium");
     }
 }

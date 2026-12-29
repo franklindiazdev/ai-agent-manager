@@ -50,7 +50,7 @@ const INSTALL: &str = " Install with pip, npm or micromamba.";
 const COMMANDS: &str = " apt does not work.
 A command gets no input and has no window, and everything that it started ends with it.
 ";
-/// Only if this computer has one, see `space::browser`. By their usual names, browsers do
+/// Only if this computer has one, see `space::chrome`. By their usual names, browsers do
 /// not start in the sandbox.
 const BROWSER: &str = "\
 A browser without a window is there as chrome, not google-chrome. A script can use it to open pages, fill in forms and save pictures.

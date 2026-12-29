@@ -30,7 +30,7 @@ use super::stream::{Answer, Line, Transcript};
 use crate::access::{Access, usable_folders};
 use crate::agents::role_file::RoleFile;
 use crate::api::App;
-use crate::commands::browser;
+use crate::commands::chrome;
 use crate::run_folder::{self, RunFolder};
 use crate::sandbox::{self, Gate, PROXY_SOCKET, Reach, Sandbox, SandboxSpec, Secret};
 use crate::ssh;
@@ -409,7 +409,7 @@ async fn turn_job(
     let grant = ssh::grant(app, &req.agent_id).await?;
     let servers = grant.map(|grant| grant.servers).unwrap_or_default();
     let servers: Vec<String> = servers.iter().map(|it| it.login.to_string()).collect();
-    let managed = managed(&req.access, &folders, &tools, browser().is_some(), &servers);
+    let managed = managed(&req.access, &folders, &tools, chrome().is_some(), &servers);
     write_json(
         &channel.dir.join("agents.json"),
         &agents_json(&req.role, &tools, &managed),

@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use ai_agent_manager::access::{self, Access, Folder, Internet, Site};
 use ai_agent_manager::api::App;
 use ai_agent_manager::chat::Chats;
-use ai_agent_manager::commands::{NoCommands, browser, check_again};
+use ai_agent_manager::commands::{NoCommands, check_again, chrome};
 use ai_agent_manager::documents::missing_programs;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -131,7 +131,7 @@ async fn commands_can_only_be_allowed_where_they_work() {
             "folders": [],
         })
     };
-    let has_browser = browser().is_some();
+    let has_browser = chrome().is_some();
 
     let agent = Agent::new().await;
     let (_, system) = agent.server.get("/api/system").await;
